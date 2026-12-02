@@ -364,9 +364,21 @@ fun DrawingCanvas(
                 }
             }
 
+            // A selected switch (Dec 2): the lights it runs ringed and numbered in the order they're wired, as its card lists them.
+            (state.selectedElementId?.let { id -> state.elements.firstOrNull { it.id == id } } as? DrawingElement.Symbol)
+                ?.takeIf { Mep.isSwitch(it.symbolName) }?.let { sw ->
+                    val inch = state.inchesToPx(1f)
+                    val ring = Color(0xFFFF8F00)
+                    ElectricalCode.legsOf(sw, state).lights.forEachIndexed { k, d ->
+                        val r = kotlin.math.max(d.size.width, d.size.height) / 2f + 3f * inch
+                        drawCircle(ring, radius = r, center = d.center, style = Stroke(width = 3f / state.zoom))
+                        drawLabel("${k + 1}", d.center + Offset(r, -r), 26f * state.labelScale / state.zoom, ring)
+                    }
+                }
+
             state.currentDrawingElement?.let { element ->
                 drawElement(element, state = state)
-                
+
                 // AUTO-DIMENSIONING: Draw dimensions WHILE drawing Line or Rectangle
                 if (element is DrawingElement.Line) {
                     val start = element.start

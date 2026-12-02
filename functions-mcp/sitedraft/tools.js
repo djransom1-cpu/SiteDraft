@@ -179,6 +179,9 @@ function readDrawing(state) {
     }
     const on = wallOf(s, state, inch);
     if (on) Object.assign(item, { wallId: on.wallId, wallFace: on.face, fromLeftOrTopInsideCornerIn: on.fromStartIn });
+    // A switch's legs (Dec 2): the lights and fans it runs, or the other 3-way its one traveler wire runs to.
+    const legs = (state.switchLegs || []).filter((l) => l.switchId === s.id).map((l) => l.deviceId);
+    if (legs.length) item.switchLegs = legs;
     const kitchen = [G.CABINETS, "Appliances", "Hoods"].includes(s.category) || (s.category === "Fixtures" && on);
     (kitchen ? cabinets : others).push(item);
   }

@@ -1748,6 +1748,22 @@
             ]
         },
         {
+            "action": "SetSwitchLegs",
+            "about": "Switch [switchId] runs exactly the lights and fans [deviceIds] (empty: none), taking them off any other switch.",
+            "args": [
+                {
+                    "name": "switchId",
+                    "type": "text"
+                },
+                {
+                    "name": "deviceIds",
+                    "type": {
+                        "listOf": "text"
+                    }
+                }
+            ]
+        },
+        {
             "action": "SetWallCursor",
             "args": [
                 {
@@ -2392,7 +2408,7 @@
         },
         {
             "action": "ToggleSwitchLeg",
-            "about": "Switch [switchId] controls (or stops controlling) light or fan [deviceId].",
+            "about": "Switch [switchId] controls (or stops controlling) light or fan [deviceId]; a light it takes is taken off any other switch. A switch as [deviceId] pairs the two as 3-ways (one traveler between them), or unpairs them.",
             "args": [
                 {
                     "name": "switchId",

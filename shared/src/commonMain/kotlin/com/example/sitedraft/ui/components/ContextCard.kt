@@ -523,19 +523,65 @@ private fun MepSection(e: DrawingElement.Symbol, state: CanvasState, onEvent: (D
     if (e.category == mep.ELECTRICAL) {
         NumberField("Circuit #", e.properties[mep.CIRCUIT] ?: 0f) { onEvent(DrawingEvent.UpdateElementProperty(e.id, mep.CIRCUIT, it.toString())) }
     }
-    // A switch: the lights and fans in its room it can control (switch legs).
-    if (mep.isSwitch(e.symbolName)) {
-        val room = CabinetList.roomAt(e.center, state)
-        val near = state.elements.filterIsInstance<DrawingElement.Symbol>().filter { d ->
-            mep.isSwitched(d.symbolName) && (room?.first?.contains(d.center) ?: ((d.center - e.center).getDistance() < 240f * inch))
-        }
-        Text("Controls", style = MaterialTheme.typography.labelLarge)
-        if (near.isEmpty()) Text("No lights or fans in this room yet.", style = MaterialTheme.typography.bodySmall)
+    // A switch: its switch legs (Dec 2). The lights it runs are numbered on the plan in the order they're wired; tap a
+    // light's chip to put it on this switch (it comes off any other) or take it off.
+    if (mep.isSwitch(e.symbolName)) SwitchLegsSection(e, state, onEvent)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SwitchLegsSection(e: DrawingElement.Symbol, state: CanvasState, onEvent: (DrawingEvent) -> Unit) {
+    val mep = com.example.sitedraft.ui.canvas.Mep
+    val ec = com.example.sitedraft.ui.canvas.ElectricalCode
+    val legs = ec.legsOf(e, state)
+    val near = ec.lightsNear(e, state)
+    fun short(d: DrawingElement.Symbol) = d.symbolName.removePrefix("Recessed ").replace("Can Light", "Can")
+    Text("Switch legs", style = MaterialTheme.typography.labelLarge)
+    if (legs.driver.id != e.id) {
+        Text("A 3-way: one traveler wire runs to the other 3-way switch, which runs the ${legs.lights.size} light${if (legs.lights.size == 1) "" else "s"} (numbered on the plan).",
+            style = MaterialTheme.typography.bodySmall)
+    } else {
+        val runs = if (legs.lights.isEmpty()) "Runs nothing yet: tap the lights below." else
+            "Runs ${legs.lights.size}: " + legs.lights.groupingBy { short(it) }.eachCount().entries.joinToString { (k, v) -> "$v $k" } +
+                ". Wired switch to the nearest light, then light to light (numbered on the plan)."
+        Text(runs, style = MaterialTheme.typography.bodySmall)
+        if (legs.partners.isNotEmpty()) Text("3-way with ${legs.partners.size} other switch${if (legs.partners.size == 1) "" else "es"}: one traveler wire between them.", style = MaterialTheme.typography.bodySmall)
+    }
+    val most = legs.driver.let { d -> state.roomElectrical.firstOrNull { o -> ec.roomAt(d.center, state)?.contains(androidx.compose.ui.geometry.Offset(o.x, o.y)) == true }?.perSwitch }
+        ?.takeIf { it > 0 } ?: ec.MAX_PER_SWITCH
+    if (legs.lights.count { it.symbolName == mep.CAN_4 || it.symbolName == mep.CAN_6 } > most)
+        Text("More than $most cans on one switch: too bright for a home. Move some to another switch.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+    if (near.isEmpty()) Text("No lights or fans in this room yet.", style = MaterialTheme.typography.bodySmall)
+    else {
+        val order = legs.lights.map { it.id }
+        val runByOther = state.switchLegs.filter { it.switchId != legs.driver.id }.map { it.deviceId }.toSet()
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (d in near) FilterChip(selected = state.switchLegs.any { it.switchId == e.id && it.deviceId == d.id },
-                onClick = { onEvent(DrawingEvent.ToggleSwitchLeg(e.id, d.id)) }, label = { Text(d.symbolName) })
+            for (d in near.sortedBy { order.indexOf(it.id).let { i -> if (i < 0) Int.MAX_VALUE else i } }) {
+                val k = order.indexOf(d.id)
+                val label = (if (k >= 0) "${k + 1}  " else "") + short(d) + if (k < 0 && d.id in runByOther) " (other switch)" else ""
+                FilterChip(selected = k >= 0, onClick = { onEvent(DrawingEvent.ToggleSwitchLeg(e.id, d.id)) }, label = { Text(label) })
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { onEvent(DrawingEvent.SetSwitchLegs(e.id, near.map { it.id })) }) { Text("All in this room") }
+            OutlinedButton(onClick = { onEvent(DrawingEvent.SetSwitchLegs(e.id, emptyList())) }) { Text("None") }
         }
     }
+    // Pair with another switch in the room as 3-ways (one traveler wire), or unpair.
+    val others = state.elements.filterIsInstance<DrawingElement.Symbol>().filter { s -> s.id != e.id && mep.isSwitch(s.symbolName) &&
+        (ec.roomAt(e.center, state)?.let { r -> r.shape.any { it.inflate(8f * inchOf(state)).contains(s.center) } } ?: false) }
+    if (others.isNotEmpty()) {
+        Text("3-way with", style = MaterialTheme.typography.labelLarge)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (s in others) {
+                val paired = state.switchLegs.any { (it.switchId == e.id && it.deviceId == s.id) || (it.switchId == s.id && it.deviceId == e.id) } ||
+                    legs.partners.any { it.id == s.id } || (legs.driver.id == s.id && legs.driver.id != e.id)
+                val ft = ((s.center - e.center).getDistance() / inchOf(state) / 12f).let { kotlin.math.round(it).toInt() }
+                FilterChip(selected = paired, onClick = { onEvent(DrawingEvent.ToggleSwitchLeg(e.id, s.id)) }, label = { Text("Switch $ft' away") })
+            }
+        }
+    }
+    if (legs.driver.id != e.id) OutlinedButton(onClick = { onEvent(DrawingEvent.SelectElements(setOf(legs.driver.id))) }) { Text("Go to the switch that runs them") }
 }
 
 /** A plain number, applied on Done. */

@@ -48,7 +48,7 @@ fun RoomElectricalCard(at: Offset, state: CanvasState, onEvent: (DrawingEvent) -
     val drag by rememberUpdatedState(onDrag)
     val room = ElectricalCode.roomAt(at, state) ?: return
     val opts = room.opts ?: RoomElectrical(x = room.rect.center.x, y = room.rect.center.y)
-    val doors = ElectricalCode.doorsOf(room.rect, state)
+    val doors = ElectricalCode.doorsOf(room, state)
     fun set(o: RoomElectrical) = onEvent(DrawingEvent.SetRoomElectrical(room.rect.center.x, room.rect.center.y, o))
     Surface(modifier = modifier.width(300.dp).heightIn(max = 560.dp), shape = MaterialTheme.shapes.large, shadowElevation = 10.dp,
         tonalElevation = 2.dp, color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface) {

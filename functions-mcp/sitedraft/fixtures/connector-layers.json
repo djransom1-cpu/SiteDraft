@@ -4,7 +4,7 @@
     "elements": [
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "afeb1452-248e-4671-88e6-d31f8789da6d",
+            "id": "6cc98dd9-4544-4976-b367-71f6546791ca",
             "symbolName": "8\" Block Wall",
             "category": "Walls",
             "center": "750.0,15.8854",
@@ -19,7 +19,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "3a64874d-8c35-4df9-b4a2-36405f3bbebe",
+            "id": "384df5b8-c395-48ca-8dca-37dfb6e03d87",
             "symbolName": "8\" Block Wall",
             "category": "Walls",
             "center": "1484.1146,600.0",
@@ -34,7 +34,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "4cddea56-148b-4b47-a11e-5f6a8de623b4",
+            "id": "42ce4008-6e6d-43c3-be7c-511de3ba4fbd",
             "symbolName": "8\" Block Wall",
             "category": "Walls",
             "center": "750.0,1184.1146",
@@ -49,7 +49,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "775f2e7d-2919-4596-b591-af8f95e31a8f",
+            "id": "64de600c-8e98-4700-bcae-ddf823cd0442",
             "symbolName": "8\" Block Wall",
             "category": "Walls",
             "center": "15.8854,600.0",
@@ -64,7 +64,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "2d1608e1-356c-436e-9ebc-c7c148893c44",
+            "id": "fcdac907-f161-4ac3-8f80-1ff96178c529",
             "symbolName": "Base 24\"",
             "category": "Cabinets",
             "center": "416.6667,416.6667",
@@ -78,7 +78,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "23a586c4-b335-4ad8-9c3b-42ae83f44d47",
+            "id": "35de0ebf-41ae-4bc4-9a83-d450c7f0ce79",
             "symbolName": "2x4 Wall",
             "category": "Walls",
             "center": "2083.3333,2083.3333",
@@ -88,7 +88,7 @@
                 "widthInches": 48,
                 "depthInches": 4.5
             },
-            "layerId": "custom-8d9f2941"
+            "layerId": "custom-308b430b"
         }
     ],
     "layers": [
@@ -206,7 +206,7 @@
             "visible": false
         },
         {
-            "id": "custom-8d9f2941",
+            "id": "custom-308b430b",
             "name": "Electrical",
             "trade": "CUSTOM",
             "levelId": "floor1"

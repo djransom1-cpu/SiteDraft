@@ -239,6 +239,15 @@ function buildServer(ctx) {
       fixture: z.string().optional().describe("can6 (default), can4, ceiling, pendant") },
     async (a) => runElectrical(a.project, (state) => E.lightLayoutActions(state, a)));
 
+  reg("switch_legs", "A switch's legs in the open app (its card): which lights and fans it runs. lights = exactly these ids (an empty list: none); add / remove = " +
+    "change what it runs; three_way_with = pair it with another switch as 3-ways (one traveler wire between them; the pair counts as one switch, " +
+    "Dan's rule: at most 6 cans on it), or unpair them when they are paired. A light it takes comes off any other switch. Ids from read_drawing " +
+    "(a switch's switchLegs lists what it runs). The plan draws the legs switch to the nearest light, then light to light. Needs the app open (app_status).",
+    { project: Project, switch: z.string().describe("The switch's id"),
+      lights: z.array(z.string()).optional(), add: z.array(z.string()).optional(), remove: z.array(z.string()).optional(),
+      three_way_with: z.string().optional() },
+    async (a) => runElectrical(a.project, (state) => E.switchLegActions(state, a)));
+
   reg("command_status", "The answer to a run_actions command that was still waiting or running.",
     { command: z.string() }, async (a) => json(await B.commandStatus(ctx.db, ctx.uid, a.command)));
 

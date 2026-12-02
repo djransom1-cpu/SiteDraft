@@ -286,8 +286,18 @@ object ElectricalCode {
     private fun wallRule(t: RoomType) = t in setOf(RoomType.KITCHEN, RoomType.DINING, RoomType.LIVING, RoomType.FAMILY,
         RoomType.BEDROOM, RoomType.OFFICE, RoomType.OTHER)
     private fun counterRule(t: RoomType) = t in setOf(RoomType.KITCHEN, RoomType.DINING, RoomType.PANTRY)
-    /** The room the tap at [p] is in, with its name and its choices. */
-    data class Room(val rect: Rect, val name: String, val type: RoomType, val opts: RoomElectrical?)
+    /**
+     * The room the tap at [p] is in, with its name and its choices. [rect] is its main box (its walls, doors and plugs
+     * are walked around it); [parts] are the rest of its floor when it isn't a plain rectangle, an L-shaped room's leg
+     * or a jog (Dec 2), each with no wall between it and the room.
+     */
+    data class Room(val rect: Rect, val name: String, val type: RoomType, val opts: RoomElectrical?, val parts: List<Rect> = emptyList()) {
+        /** The whole floor of the room, the main box first. */
+        val shape: List<Rect> get() = listOf(rect) + parts
+        fun contains(p: Offset) = shape.any { it.contains(p) }
+        /** The box around the whole room. */
+        val bounds: Rect get() = shape.reduce { a, b -> Rect(min(a.left, b.left), min(a.top, b.top), max(a.right, b.right), max(a.bottom, b.bottom)) }
+    }
 
     /**
      * The room [p] is in: one of [rooms] when it is inside one, else the walls around it. Using the rooms found once,
@@ -295,25 +305,27 @@ object ElectricalCode {
      * label (Practice House, Nov 27: the living room took the laundry's label and got no plugs).
      */
     fun roomAt(p: Offset, state: CanvasState): Room? {
-        rooms(state).firstOrNull { it.rect.contains(p) }?.let { return it }
+        rooms(state).firstOrNull { it.contains(p) }?.let { return it }
         val (rect, name) = CabinetList.roomAt(p, state) ?: return null
         return roomFor(rect, name, state)
     }
 
-    private fun roomFor(rect: Rect, name: String, state: CanvasState): Room {
-        val opts = optsFor(rect, state)
-        val type = opts?.type?.takeIf { it.isNotBlank() }?.let { runCatching { RoomType.valueOf(it) }.getOrNull() } ?: typeOf(name, rect, state)
-        return Room(rect, name, type, opts)
+    private fun roomFor(rect: Rect, name: String, state: CanvasState, parts: List<Rect> = emptyList()): Room {
+        val shape = listOf(rect) + parts
+        val opts = state.roomElectrical.firstOrNull { o -> shape.any { it.contains(Offset(o.x, o.y)) } }
+        val type = opts?.type?.takeIf { it.isNotBlank() }?.let { runCatching { RoomType.valueOf(it) }.getOrNull() } ?: typeOf(name, rect, state, parts)
+        return Room(rect, name, type, opts, parts)
     }
 
-    /** The name on a label inside [rect] (not a size), else its finish-schedule name, else its size. */
-    private fun nameIn(rect: Rect, state: CanvasState): String {
+    /** The name on a label inside the room (not a size), else its finish-schedule name, else its main box's size. */
+    private fun nameIn(shape: List<Rect>, state: CanvasState): String {
+        val rect = shape.first()
         for (t in Layers.onActiveLevel(state).filterIsInstance<DrawingElement.Text>()) {
-            if (!rect.contains(t.topLeft + Offset(1f, 1f)) || t.text.isBlank()) continue
+            if (shape.none { it.contains(t.topLeft + Offset(1f, 1f)) } || t.text.isBlank()) continue
             val first = t.text.lineSequence().firstOrNull { it.isNotBlank() }?.trim() ?: continue
             if (first.any { it.isLetter() } && !Regex("""^[\d\s.'"x×m-]+$""").matches(first)) return first
         }
-        state.roomFinishes.firstOrNull { it.name.isNotBlank() && rect.contains(FinishSchedule.point(it)) }?.let { return it.name }
+        state.roomFinishes.firstOrNull { f -> f.name.isNotBlank() && shape.any { it.contains(FinishSchedule.point(f)) } }?.let { return it.name }
         return "Room " + FloorPlan.formatDims(rect.width / state.scale.ratio, rect.height / state.scale.ratio, state.unitSystem)
     }
 
@@ -321,17 +333,20 @@ object ElectricalCode {
      * The type from the name, and an unnamed room 3' or less across (or under 25 sq ft) is a closet: a reach-in closet
      * walled off inside a bedroom usually has no label.
      */
-    fun typeOf(name: String, rect: Rect, state: CanvasState): RoomType {
+    fun typeOf(name: String, rect: Rect, state: CanvasState, parts: List<Rect> = emptyList()): RoomType {
         val t = typeOf(name)
         if (t != RoomType.OTHER) return t
+        val shape = listOf(rect) + parts
         // An unnamed room with a toilet, tub or shower in it is a bath (Practice House's master bath has no label).
-        val wet = Layers.onActiveLevel(state).any { e -> e is DrawingElement.Symbol && rect.contains(e.center) &&
+        val wet = Layers.onActiveLevel(state).any { e -> e is DrawingElement.Symbol && shape.any { it.contains(e.center) } &&
             (e.category == PlanSymbols.SHOWERS || e.symbolName == "Toilet" || e.symbolName.contains("Tub")) }
         if (wet) return RoomType.BATH
         if (!name.startsWith("Room ")) return t
         val inch = state.inchesToPx(1f)
         val w = rect.width / inch; val h = rect.height / inch
-        return if (min(w, h) <= 36f || w * h / 144f < 25f) RoomType.CLOSET else t
+        val sqft = shape.sumOf { (it.width / inch * it.height / inch).toDouble() }.toFloat() / 144f
+        // An L-shaped room is a closet only by its floor area (its main box can be a narrow arm of it).
+        return if ((parts.isEmpty() && min(w, h) <= 36f) || sqft < 25f) RoomType.CLOSET else t
     }
 
     fun optsFor(rect: Rect, state: CanvasState): RoomElectrical? =
@@ -357,13 +372,143 @@ object ElectricalCode {
         val walls = level.filterIsInstance<DrawingElement.Symbol>().filter { it.category == PlanSymbols.WALLS }.map { FloorPlan.bounds(it) } + dividers
         val list = if (walls.isEmpty()) emptyList() else {
             val outer = Rect(walls.minOf { it.left }, walls.minOf { it.top }, walls.maxOf { it.right }, walls.maxOf { it.bottom })
-            AutoDimension.rooms(walls, outer, state).map { roomFor(it, nameIn(it, state), state) }
+            val boxes = AutoDimension.rooms(walls, outer, state)
+            val openings = level.filterIsInstance<DrawingElement.Symbol>().filter { it.category == PlanSymbols.DOORS_WINDOWS }.map { FloorPlan.bounds(it) }
+            roomShapes(boxes, walls.filter { it.width > 0.01f && it.height > 0.01f }, dividers, openings, state.inchesToPx(1f))
+                .map { (main, parts) -> roomFor(main, nameIn(listOf(main) + parts, state), state, parts) }
         }
         cache = Cache(state.elements, state.roomElectrical, state.activeLayerId, list)
         return list
     }
     private data class Cache(val els: List<DrawingElement>, val opts: List<RoomElectrical>, val layer: String?, val list: List<Room>)
     private var cache: Cache? = null
+
+    /**
+     * The rooms' whole floors (Dec 2: L-shaped rooms and open plans). [boxes] are the rooms found as rectangles (one
+     * per room; an L-shaped room's box is one arm of it, the other arm found by nobody). The floor is cut into cells
+     * along every wall face; the open cells no box covers are joined, through sides with no wall or room divider
+     * between, into pieces, and each piece goes to the room it opens into most (an L's other arm, a jog). A piece
+     * that reaches the edge of the plan is outside; one that opens into no room and is 25 sq ft or more is a room of
+     * its own. A doorway is no way through (a door or window in a gap as thin as a wall closes it). Answers each
+     * room's main box and its other parts, as rectangles 12" or more across.
+     */
+    internal fun roomShapes(boxes: List<Rect>, walls: List<Rect>, dividers: List<Rect>, openings: List<Rect>, inch: Float): List<Pair<Rect, List<Rect>>> {
+        val plain = boxes.map { it to emptyList<Rect>() }
+        val edges = walls + dividers + boxes
+        if (edges.isEmpty()) return plain
+        val xs = AutoDimension.merged(edges.flatMap { listOf(it.left, it.right) }, 0.5f)
+        val ys = AutoDimension.merged(edges.flatMap { listOf(it.top, it.bottom) }, 0.5f)
+        val nx = xs.size - 1
+        val ny = ys.size - 1
+        if (nx < 1 || ny < 1 || nx * ny > 250_000) return plain
+        fun mid(i: Int, j: Int) = Offset((xs[i] + xs[i + 1]) / 2f, (ys[j] + ys[j + 1]) / 2f)
+        val open = Array(nx) { i -> BooleanArray(ny) { j ->
+            val c = mid(i, j)
+            val thin = min(xs[i + 1] - xs[i], ys[j + 1] - ys[j]) < 12f * inch
+            walls.none { it.contains(c) } && !(thin && openings.any { it.contains(c) })
+        } }
+        val owner = Array(nx) { i -> IntArray(ny) { j -> val c = mid(i, j); boxes.indexOfFirst { it.contains(c) } } }
+        // A room divider along the side two cells share.
+        fun divided(i: Int, j: Int, i2: Int, j2: Int): Boolean = if (i2 != i) {
+            val x = xs[max(i, i2)]; val y = (ys[j] + ys[j + 1]) / 2f
+            dividers.any { abs(it.left - x) < 0.5f && abs(it.right - x) < 0.5f && y >= it.top && y <= it.bottom }
+        } else {
+            val y = ys[max(j, j2)]; val x = (xs[i] + xs[i + 1]) / 2f
+            dividers.any { abs(it.top - y) < 0.5f && abs(it.bottom - y) < 0.5f && x >= it.left && x <= it.right }
+        }
+        val steps = listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)
+        val seen = Array(nx) { BooleanArray(ny) }
+        val extra = boxes.map { mutableListOf<Rect>() }
+        val alone = mutableListOf<List<Rect>>()
+        for (i0 in 0 until nx) for (j0 in 0 until ny) {
+            if (seen[i0][j0] || !open[i0][j0] || owner[i0][j0] >= 0) continue
+            val piece = mutableListOf<Pair<Int, Int>>()
+            val queue = ArrayDeque(listOf(i0 to j0)); seen[i0][j0] = true
+            var outside = false
+            val score = FloatArray(boxes.size)
+            while (queue.isNotEmpty()) {
+                val (i, j) = queue.removeFirst()
+                piece += i to j
+                if (i == 0 || j == 0 || i == nx - 1 || j == ny - 1) outside = true
+                for ((di, dj) in steps) {
+                    val a = i + di; val b = j + dj
+                    if (a !in 0 until nx || b !in 0 until ny || !open[a][b] || divided(i, j, a, b)) continue
+                    val k = owner[a][b]
+                    if (k >= 0) { score[k] += if (di != 0) ys[j + 1] - ys[j] else xs[i + 1] - xs[i]; continue }
+                    if (!seen[a][b]) { seen[a][b] = true; queue.addLast(a to b) }
+                }
+            }
+            if (outside) continue
+            val rects = cellRects(piece, xs, ys).filter { min(it.width, it.height) >= 12f * inch }
+            if (rects.isEmpty()) continue
+            val best = score.indices.filter { score[it] > 0f }.maxByOrNull { score[it] }
+            if (best != null) extra[best] += rects
+            else if (rects.sumOf { (it.width * it.height).toDouble() } / (inch * inch * 144.0) >= 25.0) alone += rects.sortedByDescending { it.width * it.height }
+        }
+        return boxes.mapIndexed { k, b -> b to extra[k].toList() } + alone.map { it.first() to it.drop(1) }
+    }
+
+    /** Grid cells joined into rectangles: runs along each row, a run carried down while the next row has the same one. */
+    private fun cellRects(cells: List<Pair<Int, Int>>, xs: List<Float>, ys: List<Float>): List<Rect> {
+        val rows = cells.groupBy({ it.second }, { it.first })
+        val out = mutableListOf<Rect>()
+        var active = mapOf<Pair<Int, Int>, Int>() // run (first, last cell) to the row it started on
+        for (j in (rows.keys.minOrNull() ?: return out)..rows.keys.max() + 1) {
+            val runs = mutableListOf<Pair<Int, Int>>()
+            for (i in (rows[j] ?: emptyList()).sorted()) if (runs.isNotEmpty() && runs.last().second == i - 1) runs[runs.size - 1] = runs.last().first to i else runs += i to i
+            val next = mutableMapOf<Pair<Int, Int>, Int>()
+            for (r in runs) next[r] = active[r] ?: j
+            for ((r, start) in active) if (r !in next || next[r] != start) out += Rect(xs[r.first], ys[start], xs[r.second + 1], ys[j])
+            active = next
+        }
+        return out
+    }
+
+    /**
+     * Where [spec]'s lights go over a room's whole floor (Dec 2: an L-shaped room gets its lights in the L, not in the box
+     * around it). One rectangle: [lightSpots]. More: the count (asked for, or about one per [SQFT_PER_CAN] sq ft) shared
+     * out over the parts by floor area, each part laid out on its own; rows and columns, and a ring, go on the main part,
+     * the other parts in rows and columns by their area. Parts under 16 sq ft get none.
+     */
+    fun lightSpotsIn(shape: List<Rect>, spec: LightSpec, inch: Float): List<Spot> {
+        if (shape.size <= 1) return shape.firstOrNull()?.let { lightSpots(it, spec, inch) } ?: emptyList()
+        val sqft = shape.map { it.width / inch * it.height / inch / 144f }
+        val weights = sqft.map { if (it >= 16f) it else 0f }
+        val pattern = patternOf(spec.pattern)
+        val auto = spec.count <= 0 && spec.rows <= 0 && spec.cols <= 0 && spec.spacingIn < 12f
+        val total = when {
+            spec.count > 0 -> spec.count
+            auto && pattern == LightPattern.GRID -> max(1, (weights.sum() / SQFT_PER_CAN).roundToInt())
+            else -> 0
+        }
+        val counts = if (total > 0) shareOut(total, weights) else null
+        return shape.indices.flatMap { k ->
+            if (weights[k] <= 0f || (counts != null && counts[k] == 0)) return@flatMap emptyList()
+            val own = when {
+                k == 0 && counts == null -> spec
+                k == 0 && pattern != LightPattern.GRID -> spec.copy(count = counts!![k])
+                k == 0 -> spec.copy(count = counts!![k], rows = 0, cols = 0)
+                else -> spec.copy(pattern = LightPattern.GRID.name, rows = 0, cols = 0, count = counts?.get(k) ?: 0)
+            }
+            lightSpots(shape[k], own, inch)
+        }
+    }
+
+    /** [n] shared out by [weights] (largest remainders), every part with weight getting at least one while there are enough. */
+    internal fun shareOut(n: Int, weights: List<Float>): List<Int> {
+        val sum = weights.sum()
+        if (sum <= 0f) return weights.map { 0 }
+        val raw = weights.map { it / sum * n }
+        val give = raw.map { it.toInt() }.toMutableList()
+        var left = n - give.sum()
+        for (i in raw.indices.sortedByDescending { raw[it] - give[it] }) { if (left <= 0) break; give[i]++; left-- }
+        val have = weights.indices.filter { weights[it] > 0f }
+        if (n >= have.size) for (i in have) if (give[i] == 0) {
+            val from = give.indices.filter { give[it] > 1 }.maxByOrNull { give[it] - raw[it] } ?: break
+            give[from]--; give[i]++
+        }
+        return give
+    }
 
     /** The layer the button draws on: the active level's electrical layer, else the active layer. */
     fun layerId(state: CanvasState): String =
@@ -601,7 +746,7 @@ object ElectricalCode {
         val level = Layers.onActiveLevel(state).map { it.id }.toSet()
         // Clear what the button put there before and nobody moved.
         val zone: (DrawingElement.Symbol) -> Boolean = if (roomPoint == null) { _ -> true } else { s ->
-            targets.any { it.rect.inflate(14f * inch).contains(Offset(s.properties[GX] ?: s.center.x, s.properties[GY] ?: s.center.y)) }
+            targets.any { t -> t.shape.any { it.inflate(14f * inch).contains(Offset(s.properties[GX] ?: s.center.x, s.properties[GY] ?: s.center.y)) } }
         }
         val gone = state.elements.filterIsInstance<DrawingElement.Symbol>()
             .filter { it.id in level && it.category == Mep.ELECTRICAL && isGen(it) && !moved(it) && zone(it) }.map { it.id }.toSet()
@@ -637,13 +782,15 @@ object ElectricalCode {
         val inch = state.inchesToPx(1f)
         val room = roomAt(if (corner != null) Offset((p.x + corner.x) / 2f, (p.y + corner.y) / 2f) else p, state)
         val area = if (corner != null) Rect(min(p.x, corner.x), min(p.y, corner.y), max(p.x, corner.x), max(p.y, corner.y))
-            else room?.rect ?: return state to "No room there: tap inside a room with walls all around, or pick two corners of an area."
+            else room?.bounds ?: return state to "No room there: tap inside a room with walls all around, or pick two corners of an area."
         if (area.width < 12f * inch || area.height < 12f * inch) return state to "That area is too small for a light layout."
+        // A room is its whole floor (an L-shaped room's lights in the L, Dec 2); two corners pick a box.
+        val shape = if (corner == null && room != null) room.shape else listOf(area)
         val level = Layers.onActiveLevel(state).map { it.id }.toSet()
         val ceilingKinds = setOf(Mep.CAN_4, Mep.CAN_6, Mep.CEILING_LIGHT, Mep.PENDANT)
         val syms = state.elements.filterIsInstance<DrawingElement.Symbol>().filter { it.id in level && it.category == Mep.ELECTRICAL }
         // What goes: the tool's own lights in the area, and the button's ceiling lights there that nobody moved.
-        val goneLights = syms.filter { s -> area.inflate(inch).contains(s.center) &&
+        val goneLights = syms.filter { s -> shape.any { it.inflate(inch).contains(s.center) } &&
             ((s.properties[LAYOUT] ?: 0f) >= 0.5f || (isGen(s) && !moved(s) && s.symbolName in ceilingKinds)) }.map { it.id }.toSet()
         // ...and the switches the tool or the button put in for them that run nothing else.
         val candidates = syms.filter { s -> Mep.isSwitch(s.symbolName) && ((s.properties[LAYOUT] ?: 0f) >= 0.5f || (isGen(s) && !moved(s))) }
@@ -656,13 +803,13 @@ object ElectricalCode {
             switchLegs = state.switchLegs.filter { it.switchId !in gone && it.deviceId !in gone },
             groups = state.groups.map { g -> g - gone }.filter { it.size >= 2 })
         val byHand = kept.elements.filterIsInstance<DrawingElement.Symbol>()
-            .count { it.id in level && it.category == Mep.ELECTRICAL && it.symbolName in ceilingKinds && area.contains(it.center) }
+            .count { it.id in level && it.category == Mep.ELECTRICAL && it.symbolName in ceilingKinds && shape.any { r -> r.contains(it.center) } }
         val b = Builder(kept, layerId(kept), LAYOUT)
         val pattern = patternOf(spec.pattern)
-        val placed = lightSpots(area, spec, inch).map { it to b.put(spec.fixture, it.at) }
+        val placed = lightSpotsIn(shape, spec, inch).map { it to b.put(spec.fixture, it.at) }
         if (placed.isEmpty()) return state to "No lights fit there."
         val groups = switchGroups(placed, { it.first }, pattern, area, spec.perSwitch).map { g -> g.map { it.second } }
-        if (room != null) placeSwitches(RoomCtx(room, kept, inch), b, groups)
+        if (room != null) placeSwitches(room.shape.map { RoomCtx(room, kept, inch, it) }, b, groups)
         val ids = placed.map { it.second.id }.toSet()
         val out = kept.copy(elements = kept.elements + b.added, switchLegs = (kept.switchLegs + b.legs).distinct(),
             groups = if (ids.size >= 2) kept.groups + listOf(ids) else kept.groups)
@@ -684,11 +831,12 @@ object ElectricalCode {
         .filter { it.category == Mep.ELECTRICAL && rect.inflate(2f * inch).contains(it.center) }
 
     /** A room's outline, where its walls, doors and fixed things are along it, and what is already in it. */
-    private class RoomCtx(val room: Room, val state: CanvasState, val inch: Float) {
-        val r = room.rect
+    /** [r]: the room's main box, or one of its other parts (an L's other arm) walked on its own. */
+    private class RoomCtx(val room: Room, val state: CanvasState, val inch: Float, val r: Rect = room.rect) {
         val o = Outline(r, inch)
         val n = o.len.toInt().coerceAtLeast(1)
-        val here = existing(r, state, inch)
+        /** What is in the room already: the whole room for its main box. */
+        val here = (if (r == room.rect) room.shape else listOf(r)).flatMap { existing(it, state, inch) }.distinctBy { it.id }
         val onLevel = Layers.onActiveLevel(state).filterIsInstance<DrawingElement.Symbol>()
         val doors = doorsOf(r, state)
         /** Where there is wall along the outline. */
@@ -745,9 +893,12 @@ object ElectricalCode {
         fun nudge(s0: Float) = ctx.nudge(s0)
         val wallPlugsAt = mutableListOf<Float>()
 
-        // ---- wall plugs (6'/12')
-        if (wallRule(t)) {
-            val fixedPlugs = here.filter { Mep.isOutlet(it.symbolName) && it.symbolName != Mep.COUNTER && o.offFace(it.center) <= 10f }.map { o.along(it.center) }
+        // ---- wall plugs (6'/12'): around the main box, then around each other part of an L-shaped room (its own walls;
+        // the side open to the rest of the room has no wall, so no plugs).
+        fun wallPlugs(c: RoomCtx, extra: Int) {
+            val o = c.o
+            val usable = c.usable
+            val fixedPlugs = c.here.filter { Mep.isOutlet(it.symbolName) && it.symbolName != Mep.COUNTER && o.offFace(it.center) <= 10f }.map { o.along(it.center) }
             val placed = mutableListOf<Pair<Int, Float>>()
             for ((a, e) in runs(usable)) {
                 if (e - a < 24) continue
@@ -755,7 +906,6 @@ object ElectricalCode {
                 fill(a.toFloat(), e.toFloat(), fx, 72f).forEach { placed += (a to it) }
             }
             // Extra plugs (card): into the widest gaps between plugs on the same run.
-            val extra = opts?.extraPlugs ?: 0
             val positions = placed.map { it.second }.toMutableList()
             repeat(extra) {
                 val runsList = runs(usable).filter { it.second - it.first >= 24 }
@@ -766,7 +916,12 @@ object ElectricalCode {
                 }
                 best?.let { positions += (it.first + it.second) / 2f }
             }
-            for (p in positions) { val s = nudge(p); b.onWall(o, s, Mep.DUPLEX); wallPlugsAt += s }
+            for (p in positions) { val s = c.nudge(p); b.onWall(o, s, Mep.DUPLEX); if (c === ctx) wallPlugsAt += s }
+        }
+        val partCtx = room.parts.map { RoomCtx(room, state, inch, it) }
+        if (wallRule(t)) {
+            wallPlugs(ctx, opts?.extraPlugs ?: 0)
+            for (c in partCtx) wallPlugs(c, 0)
         }
 
         // ---- counters (2'/4') and islands
@@ -789,7 +944,7 @@ object ElectricalCode {
                 if (e - a < 12) continue
                 fill(a.toFloat(), e.toFloat(), emptyList(), 24f).forEach { b.onWall(o, nudge(it), Mep.COUNTER) }
             }
-            for (isl in onLevel.filter { PlanSymbols.isIsland(it) && r.contains(it.center) }) {
+            for (isl in onLevel.filter { PlanSymbols.isIsland(it) && room.contains(it.center) }) {
                 // On the island's end (its short side), on the counter.
                 val ib = FloorPlan.bounds(isl)
                 val wide = ib.width >= ib.height
@@ -868,10 +1023,10 @@ object ElectricalCode {
                 val spec = opts?.lightSpec() ?: LightSpec()
                 val pattern = patternOf(spec.pattern)
                 // No can over an island that gets pendants (Dan, Nov 27).
-                val skip = if (light == LightKind.PENDANTS) onLevel.filter { PlanSymbols.isIsland(it) && r.contains(it.center) }.map { FloorPlan.bounds(it).inflate(6f * inch) } else emptyList()
-                val spots = lightSpots(r, spec, inch).filter { s -> skip.none { it.contains(s.at) } }
+                val skip = if (light == LightKind.PENDANTS) onLevel.filter { PlanSymbols.isIsland(it) && room.contains(it.center) }.map { FloorPlan.bounds(it).inflate(6f * inch) } else emptyList()
+                val spots = lightSpotsIn(room.shape, spec, inch).filter { s -> skip.none { it.contains(s.at) } }
                 val placed = spots.map { it to b.put(spec.fixture, it.at) }
-                val split = switchGroups(placed, { it.first }, pattern, r, spec.perSwitch).map { g -> g.map { it.second } }
+                val split = switchGroups(placed, { it.first }, pattern, room.bounds, spec.perSwitch).map { g -> g.map { it.second } }
                 groups += split
                 b.notes += "${room.name}: " + describe(split, pattern)
             }
@@ -880,7 +1035,7 @@ object ElectricalCode {
                 LightKind.PENDANTS -> {
                     cans()
                     val pend = mutableListOf<DrawingElement.Symbol>()
-                    for (isl in onLevel.filter { PlanSymbols.isIsland(it) && r.contains(it.center) }) {
+                    for (isl in onLevel.filter { PlanSymbols.isIsland(it) && room.contains(it.center) }) {
                         val ib = FloorPlan.bounds(isl)
                         val wide = ib.width >= ib.height
                         val lenIn = (if (wide) ib.width else ib.height) / inch
@@ -909,6 +1064,14 @@ object ElectricalCode {
                     }
                     for (q in 0 until k) general += b.put(Mep.CEILING_LIGHT,
                         if (wIn >= hIn) Offset(r.left + r.width * (q + 0.5f) / k, r.center.y) else Offset(r.center.x, r.top + r.height * (q + 0.5f) / k))
+                    // An L-shaped hall (Dec 2): lights down its other arm too, one each 10'.
+                    if (t == RoomType.HALL) for (p in room.parts) {
+                        val pw = p.width / inch; val ph = p.height / inch
+                        if (max(pw, ph) < 48f) continue
+                        val kp = max(1, ceil(max(pw, ph) / 120f).toInt())
+                        for (q in 0 until kp) general += b.put(Mep.CEILING_LIGHT,
+                            if (pw >= ph) Offset(p.left + p.width * (q + 0.5f) / kp, p.center.y) else Offset(p.center.x, p.top + p.height * (q + 0.5f) / kp))
+                    }
                 }
                 LightKind.NONE -> {}
             }
@@ -920,7 +1083,7 @@ object ElectricalCode {
         }
         if (general.isNotEmpty()) groups += general.toList()
         // Under-cabinet lights (Dan, Nov 27): one under each upper, at its front edge, the whole set on its own switch.
-        val uppers = onLevel.filter { it.category == PlanSymbols.CABINETS && PlanSymbols.isUpperCabinet(it) && r.inflate(2f * inch).contains(it.center) }
+        val uppers = onLevel.filter { it.category == PlanSymbols.CABINETS && PlanSymbols.isUpperCabinet(it) && room.shape.any { p -> p.inflate(2f * inch).contains(it.center) } }
         val wantUc = when (opts?.underCab ?: -1) { 1 -> true; 0 -> false; else -> t == RoomType.KITCHEN }
         if (wantUc && uppers.isNotEmpty() && here.none { it.symbolName == Mep.UNDER_CABINET }) {
             groups += uppers.map { u ->
@@ -929,7 +1092,7 @@ object ElectricalCode {
             }
         }
         // A stair in the room: a light over it, a 3-way switch where you step on.
-        for (st in onLevel.filter { it.category == PlanSymbols.STAIRS && r.contains(it.center) }) {
+        for (st in onLevel.filter { it.category == PlanSymbols.STAIRS && room.contains(it.center) }) {
             val l = b.put(Mep.CEILING_LIGHT, st.center)
             val foot = stairEntry(st, state)
             val sw = runs(usable).minByOrNull { (a, e) -> (a..e).minOf { s -> (o.at(s.toFloat()).first - foot).getDistance() } }?.let { (a, e) ->
@@ -947,63 +1110,69 @@ object ElectricalCode {
             groups += cans.chunked(opts?.perSwitch?.takeIf { it > 0 } ?: MAX_PER_SWITCH)
             (kept - cans.toSet()).takeIf { it.isNotEmpty() }?.let { groups += it }
         }
-        placeSwitches(ctx, b, groups)
+        placeSwitches(listOf(ctx) + partCtx, b, groups)
     }
 
     /**
      * A switch for each group of lights at the room's door (two doors: a 3-way at each, Dan Nov 27), ganged side by side
-     * away from the door, 6" apart. With no door, beside the room's widest opening.
+     * away from the door, 6" apart. With no door, beside the room's widest opening. [ctxs]: the room's main box first,
+     * then the other parts of an L-shaped room (Dec 2), whose doors count as the room's too.
      */
-    private fun placeSwitches(ctx: RoomCtx, b: Builder, groups0: List<List<DrawingElement.Symbol>>) {
+    private fun placeSwitches(ctxs: List<RoomCtx>, b: Builder, groups0: List<List<DrawingElement.Symbol>>) {
         val groups = groups0.filter { it.isNotEmpty() }
         if (groups.isEmpty()) return
         val inch = b.inch
-        val o = ctx.o
-        val n = ctx.n
-        val wall = ctx.wall
-        val usable = ctx.usable
-        val t = ctx.room.type
-        val opts = ctx.room.opts
-        val doors = ctx.doors
-        val switchable = doors.filter { it.otherSide != RoomType.CLOSET || t == RoomType.CLOSET }
-        val chosen: List<Door> = run {
+        val main0 = ctxs.first()
+        val t = main0.room.type
+        val opts = main0.room.opts
+        // Each door with the part of the room it is in; the same door seen from two parts counts once.
+        val doors = ctxs.flatMap { c -> c.doors.map { c to it } }.distinctBy { it.second.symbol.id }
+        val switchable = doors.filter { it.second.otherSide != RoomType.CLOSET || t == RoomType.CLOSET }
+        fun at(cd: Pair<RoomCtx, Door>) = cd.first.o.at(cd.second.latch).first
+        val chosen: List<Pair<RoomCtx, Door>> = run {
             val pick = opts?.switchDoor?.takeIf { it >= 0 }?.let { doors.getOrNull(it) }
-            val main = pick ?: switchable.firstOrNull { it.otherSide in setOf(RoomType.HALL, RoomType.FOYER, RoomType.LIVING, RoomType.FAMILY, RoomType.OTHER) }
-                ?: switchable.firstOrNull { !it.exterior } ?: switchable.firstOrNull()
+            // The room you come into from outside (a living room, foyer or unnamed great room with the front door, Dec 2):
+            // its switch at that door, not at a bedroom's.
+            val entry = if (t in setOf(RoomType.LIVING, RoomType.FAMILY, RoomType.FOYER, RoomType.OTHER)) switchable.firstOrNull { it.second.exterior } else null
+            val main = pick ?: entry ?: switchable.firstOrNull { it.second.otherSide in setOf(RoomType.HALL, RoomType.FOYER, RoomType.LIVING, RoomType.FAMILY, RoomType.OTHER) }
+                ?: switchable.firstOrNull { !it.second.exterior } ?: switchable.firstOrNull()
             // Two ways in = 3-way switches, one at each (Dan, Nov 27), e.g. the two pocket doors of a Jack-and-Jill bath,
             // each on the door's open side. The card can turn it off.
             val want3 = when (opts?.threeWay ?: -1) { 1 -> true; 0 -> false; else -> switchable.size >= 2 }
-            val second = if (want3 && main != null) switchable.filter { it != main }.maxByOrNull { abs(it.latch - main.latch).let { d -> min(d, o.len - d) } } else null
+            val second = if (want3 && main != null) switchable.filter { it.second.symbol.id != main.second.symbol.id }.maxByOrNull { (at(it) - at(main)).getDistance() } else null
             listOfNotNull(main, second)
         }
-        // Each spot: where the first switch goes, and which way along the wall the rest of the gang runs.
-        val starts: List<Pair<Float, Int>> = if (chosen.isEmpty()) {
+        // Each spot: the part it is in, where the first switch goes, and which way along the wall the rest of the gang runs.
+        val starts: List<Triple<RoomCtx, Float, Int>> = if (chosen.isEmpty()) {
             // No door (an open room, like a kitchen open to the living room; Dan, Nov 27): beside its widest opening, the
             // gap in its walls 2' or wider, on the wall just past the opening's edge. With no opening, the longest wall run.
-            val gap = runs(BooleanArray(n) { !wall[it] }).filter { it.second - it.first >= 24 }.maxByOrNull { it.second - it.first }
-            val at = gap?.let { (a, e) -> listOf(e + 6f to 1, a - 6f to -1).firstOrNull { (p, _) -> usable[((p.toInt() % n) + n) % n] } ?: (e + 6f to 1) }
-                ?: runs(usable).maxByOrNull { it.second - it.first }?.let { (a, _) -> a + 6f to 1 }
-            listOfNotNull(at)
-        } else chosen.map { d ->
+            val ctx = main0
+            val n = ctx.n
+            val gap = runs(BooleanArray(n) { !ctx.wall[it] }).filter { it.second - it.first >= 24 }.maxByOrNull { it.second - it.first }
+            val spot = gap?.let { (a, e) -> listOf(e + 6f to 1, a - 6f to -1).firstOrNull { (p, _) -> ctx.usable[((p.toInt() % n) + n) % n] } ?: (e + 6f to 1) }
+                ?: runs(ctx.usable).maxByOrNull { it.second - it.first }?.let { (a, _) -> a + 6f to 1 }
+            listOfNotNull(spot?.let { Triple(ctx, it.first, it.second) })
+        } else chosen.map { (ctx, d) ->
             // Tight to the casing on the side the door opens from (Dan, Nov 27): 3 1/2" casing, then the box (5" to its middle).
+            val n = ctx.n
             val s = d.latch + d.toward * 5f
-            if (wall[((s.toInt() % n) + n) % n]) s to d.toward else ((if (d.toward > 0) d.from else d.to) - d.toward * 2.5f) to -d.toward
+            if (ctx.wall[((s.toInt() % n) + n) % n]) Triple(ctx, s, d.toward) else Triple(ctx, (if (d.toward > 0) d.from else d.to) - d.toward * 2.5f, -d.toward)
         }
         val name = if (chosen.size > 1) Mep.SWITCH_3 else Mep.SWITCH
         // A 3-way pair is one switch (Dan, Dec 1): the first switch runs the leg to the lights, light to light, and the
         // other a traveler to the first (its leg points at the first switch).
         val firstOf = mutableMapOf<Int, DrawingElement.Symbol>()
-        for ((s0, dir) in starts) {
+        for ((ctx, s0, dir) in starts) {
+            val o = ctx.o
             groups.forEachIndexed { k, g ->
                 val s = ctx.nudge(s0 + dir * 6f * k)
                 // A switch already there (placed by hand or kept) is used rather than a second one beside it.
                 val reach = if (k == 0) 18f else 3f
                 // Not one that runs something elsewhere (the porch light's switch beside the front door).
-                val inRoom = ctx.r.inflate(2f * inch)
                 val devices = (ctx.state.elements + b.added).associateBy { it.id }
                 fun ownsElsewhere(sw: DrawingElement.Symbol) = (ctx.state.switchLegs + b.legs).any { leg ->
-                    leg.switchId == sw.id && (devices[leg.deviceId] as? DrawingElement.Symbol)?.let { !inRoom.contains(it.center) } == true }
-                val near = ctx.here.firstOrNull { Mep.isSwitch(it.symbolName) && it.id !in b.usedSwitches &&
+                    leg.switchId == sw.id && (devices[leg.deviceId] as? DrawingElement.Symbol)?.let { d -> ctx.room.shape.none { it.inflate(2f * inch).contains(d.center) } } == true }
+                val near = main0.here.firstOrNull { Mep.isSwitch(it.symbolName) && it.id !in b.usedSwitches &&
                     (o.at(s).first - it.center).getDistance() < reach * inch && !ownsElsewhere(it) }
                 val sw = near ?: b.onWall(o, s, name)
                 b.usedSwitches += sw.id
@@ -1012,6 +1181,85 @@ object ElectricalCode {
                 else b.legs += SwitchLeg(sw.id, first.id)
             }
         }
+    }
+
+    /** Every door of [room], its main box's first (the order the Room card's door choice counts), then its other parts'. */
+    fun doorsOf(room: Room, state: CanvasState): List<Door> =
+        room.shape.flatMap { doorsOf(it, state) }.distinctBy { it.symbol.id }
+
+    // ---------------------------------------------------------------- switch legs (the switch card, Dec 2)
+
+    /**
+     * What switch [sw] runs, for its card and the plan: [driver] is the switch whose leg runs the lights ([sw], or the
+     * other 3-way when [sw] only has a traveler to it); [lights] the lights and fans the driver runs, in the order
+     * they're wired (nearest first, then light to light); [partners] the 3-way switches paired with the driver.
+     */
+    data class Legs(val driver: DrawingElement.Symbol, val lights: List<DrawingElement.Symbol>, val partners: List<DrawingElement.Symbol>)
+
+    fun legsOf(sw: DrawingElement.Symbol, state: CanvasState): Legs {
+        val byId = state.elements.associateBy { it.id }
+        fun sym(id: String) = byId[id] as? DrawingElement.Symbol
+        // A 3-way with only a traveler: its lights are the other switch's.
+        val out = state.switchLegs.filter { it.switchId == sw.id }.mapNotNull { sym(it.deviceId) }
+        val driver = out.singleOrNull()?.takeIf { Mep.isSwitch(it.symbolName) } ?: sw
+        val stops = state.switchLegs.filter { it.switchId == driver.id }.mapNotNull { sym(it.deviceId) }.filter { !Mep.isSwitch(it.symbolName) }
+        val partners = (state.switchLegs.filter { it.deviceId == driver.id }.mapNotNull { sym(it.switchId) } +
+            state.switchLegs.filter { it.switchId == driver.id }.mapNotNull { sym(it.deviceId) }).filter { Mep.isSwitch(it.symbolName) && it.id != driver.id }.distinctBy { it.id }
+        // Wiring order: the nearest light to the switch, then from each light the nearest not yet reached.
+        val left = stops.toMutableList()
+        val ordered = mutableListOf<DrawingElement.Symbol>()
+        var at = driver.center
+        while (left.isNotEmpty()) { val next = left.minBy { (it.center - at).getDistanceSquared() }; left.remove(next); ordered += next; at = next.center }
+        return Legs(driver, ordered, partners)
+    }
+
+    /** The lights and fans in the room around [sw] (its whole floor), or within 20' of it when it is in no room. */
+    fun lightsNear(sw: DrawingElement.Symbol, state: CanvasState): List<DrawingElement.Symbol> {
+        val room = roomAt(sw.center, state) ?: rooms(state).firstOrNull { r -> r.shape.any { it.inflate(8f * state.inchesToPx(1f)).contains(sw.center) } }
+        val inch = state.inchesToPx(1f)
+        return Layers.onActiveLevel(state).filterIsInstance<DrawingElement.Symbol>().filter { d ->
+            Mep.isSwitched(d.symbolName) && (room?.contains(d.center) ?: ((d.center - sw.center).getDistance() < 240f * inch))
+        }.sortedBy { (it.center - sw.center).getDistanceSquared() }
+    }
+
+    /**
+     * Switch [switchId] takes light [deviceId] (Dec 2): a light runs from one switch, so its leg from any other switch
+     * goes (a 3-way partner's traveler stays); if [switchId] runs it already, it lets it go. A switch as [deviceId] pairs
+     * the two as 3-ways (one traveler between them) or unpairs them.
+     */
+    fun toggleLeg(state: CanvasState, switchId: String, deviceId: String): CanvasState {
+        val sw = state.elements.firstOrNull { it.id == switchId } as? DrawingElement.Symbol ?: return state
+        val dev = state.elements.firstOrNull { it.id == deviceId } as? DrawingElement.Symbol ?: return state
+        if (Mep.isSwitch(dev.symbolName)) {
+            val pair = state.switchLegs.filter { (it.switchId == switchId && it.deviceId == deviceId) || (it.switchId == deviceId && it.deviceId == switchId) }
+            if (pair.isNotEmpty()) return state.copy(switchLegs = state.switchLegs - pair.toSet())
+            // Paired: one runs the lights, the other a traveler to it. The one with lights keeps them (both with lights:
+            // [deviceId]'s take [switchId]'s).
+            val ls = legsOf(sw, state)
+            val ld = legsOf(dev, state)
+            if (ld.driver.id == switchId || ls.driver.id == deviceId) return state
+            return if (ls.lights.isNotEmpty() && ld.lights.isEmpty())
+                state.copy(switchLegs = state.switchLegs.filter { it.switchId != deviceId } + SwitchLeg(deviceId, ls.driver.id))
+            else {
+                val moved = ls.lights.map { SwitchLeg(ld.driver.id, it.id) }
+                state.copy(switchLegs = state.switchLegs.filter { it.switchId != switchId } + moved + SwitchLeg(switchId, ld.driver.id))
+            }
+        }
+        val driver = legsOf(sw, state).driver.id
+        val leg = SwitchLeg(driver, deviceId)
+        if (leg in state.switchLegs) return state.copy(switchLegs = state.switchLegs - leg)
+        return state.copy(switchLegs = state.switchLegs.filter { it.deviceId != deviceId } + leg)
+    }
+
+    /** Switch [switchId] runs exactly [deviceIds] (all the room's lights, or none), taking them from any other switch. */
+    fun setLegs(state: CanvasState, switchId: String, deviceIds: List<String>): CanvasState {
+        val sw = state.elements.firstOrNull { it.id == switchId } as? DrawingElement.Symbol ?: return state
+        val driver = legsOf(sw, state).driver.id
+        val ids = deviceIds.toSet()
+        val byId = state.elements.associateBy { it.id }
+        fun isLight(id: String) = (byId[id] as? DrawingElement.Symbol)?.let { !Mep.isSwitch(it.symbolName) } == true
+        val keep = state.switchLegs.filter { !(it.switchId == driver && isLight(it.deviceId)) && it.deviceId !in ids }
+        return state.copy(switchLegs = keep + ids.filter { it in byId }.map { SwitchLeg(driver, it) })
     }
 
     /** A TV (not a TV stand). */
@@ -1023,11 +1271,12 @@ object ElectricalCode {
     /** Outside: a light at each outside door (switched inside), and weatherproof plugs front and back. */
     private fun outside(rooms: List<Room>, state: CanvasState, b: Builder) {
         val inch = b.inch
-        val outs = rooms.flatMap { room -> doorsOf(room.rect, state).filter { it.exterior }.map { room to it } }
+        // Each outside door with the part of its room it is in (an L-shaped room's other arm too, Dec 2).
+        val outs = rooms.flatMap { room -> room.shape.flatMap { part -> doorsOf(part, state).filter { it.exterior }.map { part to it } } }
             .distinctBy { it.second.symbol.id }
         val sides = mutableSetOf<Int>()
         for ((room, d) in outs) {
-            val o = Outline(room.rect, inch)
+            val o = Outline(room, inch)
             val (p, inward, rot) = o.at(d.latch + d.toward * 8f)
             val thick = b.state.elements.filterIsInstance<DrawingElement.Symbol>().filter { it.category == PlanSymbols.WALLS }
                 .map { FloorPlan.bounds(it) }.firstOrNull { it.inflate(inch).contains(p - inward * inch) }

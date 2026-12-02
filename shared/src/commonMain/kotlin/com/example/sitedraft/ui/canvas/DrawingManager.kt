@@ -727,12 +727,21 @@ class DrawingManager(private val platform: Platform = NoopPlatform) : ProjectSyn
             }
             DrawingEvent.CloseNameRoom -> _state.value = _state.value.copy(namingRoom = null)
             is DrawingEvent.ToggleSwitchLeg -> {
-                // A switch leg on or off (switch card, Nov 27).
-                val st = _state.value
-                val leg = SwitchLeg(event.switchId, event.deviceId)
-                pushUndoSnapshot()
-                _state.value = st.copy(switchLegs = if (leg in st.switchLegs) st.switchLegs - leg else st.switchLegs + leg)
-                triggerAutoSave()
+                // A switch leg on or off (switch card, Nov 27); a light runs from one switch (Dec 2).
+                val next = ElectricalCode.toggleLeg(_state.value, event.switchId, event.deviceId)
+                if (next !== _state.value) {
+                    pushUndoSnapshot()
+                    _state.value = next
+                    triggerAutoSave()
+                }
+            }
+            is DrawingEvent.SetSwitchLegs -> {
+                val next = ElectricalCode.setLegs(_state.value, event.switchId, event.deviceIds)
+                if (next !== _state.value) {
+                    pushUndoSnapshot()
+                    _state.value = next
+                    triggerAutoSave()
+                }
             }
             is DrawingEvent.ReplaceSymbol -> {
                 // Another library symbol of the same kind in the same spot and turn (MEP card, Nov 27).
@@ -4579,9 +4588,15 @@ sealed class DrawingEvent {
     /** Sets this door style and hardware on every cabinet in the drawing. */
     @Serializable
     data class ApplyCabinetStyle(val style: Int, val hardware: Int) : DrawingEvent()
-    /** Switch [switchId] controls (or stops controlling) light or fan [deviceId]. */
+    /**
+     * Switch [switchId] controls (or stops controlling) light or fan [deviceId]; a light it takes is taken off any other
+     * switch. A switch as [deviceId] pairs the two as 3-ways (one traveler between them), or unpairs them.
+     */
     @Serializable
     data class ToggleSwitchLeg(val switchId: String, val deviceId: String) : DrawingEvent()
+    /** Switch [switchId] runs exactly the lights and fans [deviceIds] (empty: none), taking them off any other switch. */
+    @Serializable
+    data class SetSwitchLegs(val switchId: String, val deviceIds: List<String>) : DrawingEvent()
     /** Electrical to code (ElectricalCode): every room on the active level, or with [x], [y] (world px) just the room there. */
     @Serializable
     data class ElectricalToCode(val x: Float? = null, val y: Float? = null) : DrawingEvent()

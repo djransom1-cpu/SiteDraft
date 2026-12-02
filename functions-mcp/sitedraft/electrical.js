@@ -90,4 +90,41 @@ function lightLayoutActions(project, a) {
   return [{ action: "LayOutLights", args }];
 }
 
-module.exports = { electricalActions, lightLayoutActions, lightSpec, PATTERNS, LIGHTS, ROOM_TYPES, FIXTURES };
+/**
+ * The switch card (Dec 2): what switch [a.switch] runs. lights: exactly these (empty: none); add / remove: change what it
+ * runs; three_way_with: pair it with that switch as 3-ways (one traveler wire), or unpair. A light it takes comes off
+ * any other switch. A 3-way that only has a traveler stands for the switch it runs to.
+ */
+function switchLegActions(state, a) {
+  const els = state.elements || [];
+  const byId = new Map(els.map((e) => [e.id, e]));
+  const isSwitch = (e) => !!e && /Switch|Dimmer/.test(e.symbolName || "");
+  const sw = byId.get(a.switch);
+  if (!isSwitch(sw)) throw new M.UserError(`No switch with id "${a.switch}" (read_drawing lists them with their switchLegs).`);
+  const legs = state.switchLegs || [];
+  const out = legs.filter((l) => l.switchId === sw.id);
+  const driver = out.length === 1 && isSwitch(byId.get(out[0].deviceId)) ? out[0].deviceId : sw.id;
+  const actions = [];
+  const want = (ids, what) => {
+    for (const id of ids) {
+      const d = byId.get(id);
+      if (!d || isSwitch(d)) throw new M.UserError(`${what}: "${id}" is not a light or fan.`);
+    }
+    return ids;
+  };
+  if (a.lights !== undefined || a.add !== undefined || a.remove !== undefined) {
+    const now = legs.filter((l) => l.switchId === driver && !isSwitch(byId.get(l.deviceId))).map((l) => l.deviceId);
+    let ids = a.lights !== undefined ? want(a.lights, "lights") : now;
+    if (a.add) ids = ids.concat(want(a.add, "add").filter((id) => !ids.includes(id)));
+    if (a.remove) ids = ids.filter((id) => !a.remove.includes(id));
+    actions.push({ action: "SetSwitchLegs", args: { switchId: sw.id, deviceIds: ids } });
+  }
+  if (a.three_way_with !== undefined) {
+    if (!isSwitch(byId.get(a.three_way_with)) || a.three_way_with === sw.id) throw new M.UserError("three_way_with: the id of another switch.");
+    actions.push({ action: "ToggleSwitchLeg", args: { switchId: sw.id, deviceId: a.three_way_with } });
+  }
+  if (!actions.length) throw new M.UserError("Say what to change: lights, add, remove or three_way_with.");
+  return actions;
+}
+
+module.exports = { electricalActions, lightLayoutActions, switchLegActions, lightSpec, PATTERNS, LIGHTS, ROOM_TYPES, FIXTURES };
