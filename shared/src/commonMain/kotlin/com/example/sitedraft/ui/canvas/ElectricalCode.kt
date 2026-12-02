@@ -233,7 +233,7 @@ object ElectricalCode {
             // Lines across the long way (a ring keeps its order around the room, one light to a line).
             val wide = area.width >= area.height
             val lines: List<List<T>> = if (ring) set.map { listOf(it) } else set.groupBy { (if (wide) spot(it).at.x else spot(it).at.y).roundToInt() / 4 }
-                .toSortedMap().values.toList()
+                .entries.sortedBy { it.key }.map { it.value }
             var cur = mutableListOf<T>()
             for (line in lines) {
                 if (cur.isNotEmpty() && (cur.size + line.size > per || cur.size >= target)) { out += cur; cur = mutableListOf() }
