@@ -63,7 +63,7 @@ object PlanSymbols {
         "Desk 60x30", "Office Chair", "Wall Unit 72\"", "Bookcase 36\"", "TV Stand 60\"",
         "TV 43\"", "TV 50\"", "TV 55\"", "TV 65\"", "TV 75\"", "TV 85\"",
         Mirrors.RECT, Mirrors.OVAL, Mirrors.VANITY
-    )
+    ) + BathAccessories.names
 
     /** Outdoor kitchen equipment, by manufacturer spec where known. */
     const val LYNX_36_GRILL = "Lynx 36\" Grill"
@@ -325,7 +325,7 @@ object PlanSymbols {
         // deep overall with the front 1 3/4" overhanging the island face; island cutout 35" x 22",
         // 10 1/8" deep; front panel 11" below the counter; hood 14 7/8" above it closed, 23 1/2" open.
         LYNX_36_GRILL to Pair(36f, LYNX_36_DEPTH)
-    ) + Shower.footprints + Stairs.footprints + Guards.footprints + Appliances.footprints + Structure.footprints + Mep.footprints + Mirrors.footprints
+    ) + Shower.footprints + Stairs.footprints + Guards.footprints + Appliances.footprints + Structure.footprints + Mep.footprints + Mirrors.footprints + BathAccessories.footprints
 
     const val LYNX_36_DEPTH = 26.375f
     const val LYNX_36_FRONT_LIP = 1.75f
@@ -1381,6 +1381,23 @@ private fun DrawScope.drawFurniture(
         name.startsWith("TV") -> {
             drawRect(color = lineColor, topLeft = Offset(-hw, -hh), size = Size(w, h), style = line)
             label("TV", accentColor, textSize, Offset(0f, hh + inch * 3f))
+        }
+        // Bath accessories (Dec 1): the piece off the wall (its back is the top), its tag below.
+        BathAccessories.isAccessory(name) -> {
+            when {
+                BathAccessories.isTowelBar(name) -> {
+                    drawRect(color = lineColor, topLeft = Offset(-hw, -hh), size = Size(inch * 1.5f, h), style = line)
+                    drawRect(color = lineColor, topLeft = Offset(hw - inch * 1.5f, -hh), size = Size(inch * 1.5f, h), style = line)
+                    drawLine(color = lineColor, start = Offset(-hw + inch * 1.5f, hh - inch * 0.75f), end = Offset(hw - inch * 1.5f, hh - inch * 0.75f), strokeWidth = line.width)
+                }
+                name == BathAccessories.TOWEL_RING -> drawCircle(color = lineColor, radius = minOf(hw, hh), center = Offset.Zero, style = line)
+                name == BathAccessories.ROBE_HOOK -> drawCircle(color = lineColor, radius = minOf(hw, hh) * 0.8f, center = Offset.Zero)
+                else -> {
+                    drawRect(color = lineColor, topLeft = Offset(-hw, -hh), size = Size(inch * 1.5f, h), style = line)
+                    drawCircle(color = lineColor, radius = minOf(hw, hh) * 0.9f, center = Offset(inch * 0.75f, 0f), style = line)
+                }
+            }
+            label(BathAccessories.planTag(name), accentColor, textSize, Offset(0f, hh + inch * 3f))
         }
         Mirrors.isMirror(name) -> {
             drawRect(color = lineColor, topLeft = Offset(-hw, -hh), size = Size(w, h), style = line)

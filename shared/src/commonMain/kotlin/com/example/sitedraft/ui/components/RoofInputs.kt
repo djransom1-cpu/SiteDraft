@@ -66,6 +66,7 @@ fun RoofInputs(state: CanvasState, onApply: (BuildingSettings) -> Unit) {
     var plate by remember(building) { mutableStateOf(formatInches(building.plateHeightIn)) }
     var girder by remember(roof) { mutableStateOf(formatInches(roof.girderHeightIn / 12f)) }
     var addOn by remember(roof) { mutableStateOf(formatInches(roof.addOnOcIn)) }
+    var frieze by remember(roof) { mutableStateOf(formatInches(roof.friezeIn)) }
 
     val parsed: BuildingSettings? = run {
         val p = parseInches(pitch)?.takeIf { it > 0f && it <= 24f } ?: return@run null
@@ -76,8 +77,9 @@ fun RoofInputs(state: CanvasState, onApply: (BuildingSettings) -> Unit) {
         val pl = parseInches(plate)?.takeIf { it > 0f } ?: return@run null
         val gh = parseInches(girder)?.takeIf { it > 0f && it <= 20f } ?: return@run null
         val ao = parseInches(addOn)?.takeIf { it >= 4f } ?: return@run null
+        val fz = parseInches(frieze)?.takeIf { it >= 0f && it <= 24f } ?: return@run null
         building.copy(plateHeightIn = pl, roof = roof.copy(framing = framing, pitch = p, overhangIn = o, rakeIn = rk, heelIn = h, ocIn = s,
-            rafterSize = size, endA = endA, endB = endB, turnRidge = turn, girderHeightIn = gh * 12f, addOnOcIn = ao))
+            rafterSize = size, endA = endA, endB = endB, turnRidge = turn, girderHeightIn = gh * 12f, addOnOcIn = ao, friezeIn = fz))
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -103,6 +105,7 @@ fun RoofInputs(state: CanvasState, onApply: (BuildingSettings) -> Unit) {
             OutlinedTextField(heel, { heel = it }, label = { Text("Heel (in)") }, singleLine = true, modifier = Modifier.weight(1f))
             OutlinedTextField(plate, { plate = it }, label = { Text("Wall height to top plate (in)") }, singleLine = true, modifier = Modifier.weight(1f))
         }
+        OutlinedTextField(frieze, { frieze = it }, label = { Text("Frieze board width (in, 5 1/2 = 1x6, 0 = none)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         if (framing == RoofFraming.TRUSSES && (endA == RoofEnd.HIP || endB == RoofEnd.HIP)) {
             OutlinedTextField(girder, { girder = it }, label = { Text("Hip girder where the truss is this tall (ft)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         }

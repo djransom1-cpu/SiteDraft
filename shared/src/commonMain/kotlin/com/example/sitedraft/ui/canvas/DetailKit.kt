@@ -36,7 +36,9 @@ object DetailKit {
         GARAGE_WALL("Garage Wall Section", "S", 16),
         STAIR("Stair Section Detail", "S", 24),
         /** A cut across the whole house, footing to ridge (BuildingSection, Nov 25). */
-        BUILDING_SECTION("Building Section A-A", "S", 48)
+        BUILDING_SECTION("Building Section A-A", "S", 48),
+        /** Door and window headers in the 2x4 and 2x6 walls (Dan, Nov 28). Last: saved by its number. */
+        HEADER("Header Detail", "S", 6)
     }
 
     data class Note(val text: String, val at: Offset, val left: Boolean)
@@ -59,6 +61,7 @@ object DetailKit {
         Detail.GARAGE_WALL -> WallSections.garage(state)
         Detail.STAIR -> StairDetail.geometry(state)
         Detail.BUILDING_SECTION -> BuildingSection.geometry(state)
+        Detail.HEADER -> HeaderDetail.geometry(state)
     }
 
     /** The detail's size in world px: its real extent (notes included) at the drawing's scale. */

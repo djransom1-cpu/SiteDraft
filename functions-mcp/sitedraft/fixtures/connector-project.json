@@ -3,7 +3,7 @@
     "elements": [
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "bde638a9-4fad-49ce-9803-17e079b5d088",
+            "id": "fc839906-5827-4f3e-86bd-4db547e8a1ca",
             "symbolName": "2x4 Wall",
             "category": "Walls",
             "center": "300.0,-9.375",
@@ -17,7 +17,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "3e7b62aa-a516-48fd-ab5a-a4739d998d5d",
+            "id": "a2626990-0971-4310-87fb-4321771bf5ca",
             "symbolName": "2x4 Wall",
             "category": "Walls",
             "center": "609.375,250.0",
@@ -31,7 +31,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "62390c09-acf8-45c6-adcc-f55aa8a91273",
+            "id": "5e50655b-7f06-4b34-ba9c-27daa4501cf3",
             "symbolName": "2x4 Wall",
             "category": "Walls",
             "center": "300.0,509.375",
@@ -45,7 +45,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "14d4d29a-3caf-4058-bcf3-19220f57e020",
+            "id": "ebb48fea-5442-4085-bfc8-c84d282204bd",
             "symbolName": "2x4 Wall",
             "category": "Walls",
             "center": "-9.375,250.0",
@@ -59,7 +59,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Text",
-            "id": "a113f611-e2b8-4d72-8685-9bf3716c3993",
+            "id": "2f11637b-53a6-409b-ade6-4e5b56f5f754",
             "text": "Kitchen\n12' x 10'",
             "topLeft": "238.125,220.0",
             "fontSize": 25,
@@ -67,7 +67,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "af1b47ed-6877-414e-b331-43724d0a1ee9",
+            "id": "8e005fb7-7e4e-4582-ba52-124c3b825804",
             "symbolName": "Window 3'-0\"",
             "category": "Doors & Windows",
             "center": "300.0,-9.375",
@@ -85,7 +85,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "38491931-a723-4a55-a68d-2e5ea1f37575",
+            "id": "aea19f40-7e45-40dd-98ab-ac2f9a936dd1",
             "symbolName": "Door 2'-8\"",
             "category": "Doors & Windows",
             "center": "57.2917,416.6667",
@@ -104,7 +104,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "6d237eee-e95b-40cc-9df3-9afa1ae44790",
+            "id": "8cedcb13-c511-4184-a40c-962d34344ef9",
             "symbolName": "Base 18\"",
             "category": "Cabinets",
             "center": "37.5,50.0",
@@ -118,7 +118,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "d2a8996c-80e8-4c08-9f08-daeb61f0b91f",
+            "id": "12599d21-15ce-4480-982f-a53406497c63",
             "symbolName": "Base 12\"",
             "category": "Cabinets",
             "center": "106.25,50.0",
@@ -132,7 +132,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "0bdc5a96-a0f9-4cbe-aff8-1a1730ebb647",
+            "id": "072c9f76-7972-408b-b4c3-39f0aeb79d52",
             "symbolName": "Base 36\"",
             "category": "Cabinets",
             "center": "212.5,50.0",
@@ -146,7 +146,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "7272a7dc-6f48-46f4-9a8f-f8b052653ec8",
+            "id": "23753890-347c-469d-a859-868f9c146e77",
             "symbolName": "Kitchen Sink",
             "category": "Fixtures",
             "center": "212.5,52.0833",
@@ -159,7 +159,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "75d2d161-e0d3-42b7-998e-77106c3cba38",
+            "id": "6d100565-67b7-42f6-83fe-f40d441c501e",
             "symbolName": "Dishwasher",
             "category": "Fixtures",
             "center": "337.5,50.0",
@@ -172,7 +172,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "3fc56a6c-9596-4a3a-8d3b-f254412f512d",
+            "id": "39a6b33b-9d43-43af-babc-a0dfaaeebe86",
             "symbolName": "Base 18\"",
             "category": "Cabinets",
             "center": "425.0,50.0",
@@ -187,7 +187,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "37f26e3c-5005-48f1-98af-2f1ce96106de",
+            "id": "fc9f2ea4-c57f-471e-a379-61598fd9ad31",
             "symbolName": "Base 12\"",
             "category": "Cabinets",
             "center": "493.75,50.0",
@@ -201,7 +201,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "50f9ffc0-2c10-4cf4-a3b9-d6b647cc128b",
+            "id": "137d4d7f-4e33-4884-bb13-b8e15acbddd9",
             "symbolName": "Upper 18\"",
             "category": "Cabinets",
             "center": "37.5,25.0",
@@ -214,7 +214,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "29670dcd-f85b-4ae9-a803-567016f40608",
+            "id": "97e8a9ec-e6fa-4a2a-a6e7-05fa9bf9f129",
             "symbolName": "Upper 18\"",
             "category": "Cabinets",
             "center": "112.5,25.0",
@@ -227,7 +227,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "5163db0a-29fc-475e-b6c6-5bc6fdd8531d",
+            "id": "57650a6e-64ce-4b0e-96c2-07a77ff8dca8",
             "symbolName": "Upper 18\"",
             "category": "Cabinets",
             "center": "187.5,25.0",
@@ -240,7 +240,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "f1f77a4a-0179-4551-9df8-36f7e240c1eb",
+            "id": "85903ee4-7b66-421e-96ce-d90e67679e98",
             "symbolName": "Upper 24\"",
             "category": "Cabinets",
             "center": "425.0,25.0",
@@ -253,7 +253,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "17d4c9da-3807-4a72-ba96-b7db99e6846f",
+            "id": "86d0af92-9231-4d13-bc33-e8a4878732ae",
             "symbolName": "Refrigerator 36\" French Door",
             "category": "Appliances",
             "center": "537.5,75.0",
@@ -267,7 +267,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "06f434a0-c5a4-4f23-8314-bae245a863a5",
+            "id": "a88730ee-9e50-49f5-9079-a171e958592e",
             "symbolName": "Base 24\"",
             "category": "Cabinets",
             "center": "550.0,200.0",
@@ -281,7 +281,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "5cd88738-3145-4a5f-bcb1-b7d8181c73e9",
+            "id": "d94f35ce-3584-465a-8945-dd8514b41503",
             "symbolName": "Upper 30\"",
             "category": "Cabinets",
             "center": "575.0,312.5",
@@ -296,7 +296,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "dfbcd7ea-d6f5-4c61-b6a1-ac1970d87b80",
+            "id": "cd1d0c9a-26cc-46c4-8cc9-04f0c453f7d1",
             "symbolName": "2x4 Wall",
             "category": "Walls",
             "center": "828.125,-9.375",
@@ -310,7 +310,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "e28d48d1-486a-485f-9180-aa9a85928fea",
+            "id": "f8c25cdc-8b0f-47e3-b7cb-8900c1b0d5b0",
             "symbolName": "2x4 Wall",
             "category": "Walls",
             "center": "1028.125,250.0",
@@ -324,7 +324,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "0de21b30-4070-4a8b-8897-893acc6e0007",
+            "id": "33b274c5-f490-47f7-a5eb-cba60b7d54e0",
             "symbolName": "2x4 Wall",
             "category": "Walls",
             "center": "828.125,509.375",
@@ -338,7 +338,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Text",
-            "id": "ceaa0b71-d210-4b81-90c4-230cc2c2a0ea",
+            "id": "aa6806b7-58fc-4ff6-967e-68996926169d",
             "text": "Pantry\n8' x 10'",
             "topLeft": "763.75,220.0",
             "fontSize": 25,

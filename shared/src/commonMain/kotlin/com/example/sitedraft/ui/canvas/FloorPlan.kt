@@ -71,10 +71,26 @@ sealed class Placement {
         override val label get() = "inside the room for its elevations"
     }
 
+    /** A sheet for one room (Nov 28): its plan cropped to it and its elevations; the tap lands inside the room. Not snapped. */
+    @Serializable
+    data class RoomSheet(val withElevations: Boolean = true) : Placement() {
+        override val label get() = "inside the room for its sheet"
+    }
+
     /** A room whose electrical card opens (ElectricalCode, Nov 27): the tap lands inside it. Not snapped. */
     @Serializable
     data object RoomElectrical : Placement() {
         override val label get() = "inside the room for its electrical"
+    }
+
+    /**
+     * The Light layout tool (Dec 1): [spec]'s lights over the room the tap lands in, or with [area] over the box between
+     * two taps ([first] holds the first). Not snapped.
+     */
+    @Serializable
+    data class LightLayout(val spec: LightSpec, val area: Boolean = false,
+                           val first: Offset? = null) : Placement() {
+        override val label get() = when { !area -> "inside the room for its lights"; first == null -> "one corner of the area for the lights"; else -> "the opposite corner" }
     }
 
     /** A room for the finish schedule (FinishSchedule, Nov 26), named [name]: the tap lands inside it. Not snapped. */
@@ -355,8 +371,12 @@ object FloorPlan {
             is Placement.DimensionRoom -> listOfNotNull(areaAt(point, state))
             // The room whose walls get elevations, outlined as the pen moves over it.
             is Placement.RoomElevations -> listOfNotNull(areaAt(point, state))
+            is Placement.RoomSheet -> listOfNotNull(areaAt(point, state))
             is Placement.RoomFinish -> listOfNotNull(areaAt(point, state))
             is Placement.RoomElectrical -> listOfNotNull(areaAt(point, state))
+            // The Light layout tool: the room, or the box from the first corner to the pen.
+            is Placement.LightLayout -> if (!placement.area) listOfNotNull(areaAt(point, state))
+                else placement.first?.let { f -> listOf(Rect(minOf(f.x, point.x), minOf(f.y, point.y), maxOf(f.x, point.x), maxOf(f.y, point.y))) } ?: emptyList()
             is Placement.Elevation -> {
                 val wall = state.elements.find { it.id == placement.spec.wallId } as? DrawingElement.Symbol ?: return emptyList()
                 val size = Elevation.sizePx(wall, placement.spec, state)

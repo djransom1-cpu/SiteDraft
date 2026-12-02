@@ -32,6 +32,7 @@ object SheetLayoutRules {
         DetailKit.Detail.STAIR -> 3
         DetailKit.Detail.OVERHANG -> 4
         DetailKit.Detail.BUILDING_SECTION -> 5
+        DetailKit.Detail.HEADER -> 2
     }
 
     /** The detail a view shows, if it is one (the typical wall section counts as a wall detail). */
@@ -150,6 +151,24 @@ object SheetLayoutRules {
         val out = sheets.toMutableList()
         out.addAll(if (i < 0) out.size else i + 1, extra)
         return out
+    }
+
+    /**
+     * A sheet for one room (Nov 28, area sheets): the plan cropped to the room (2' around it) at 1/2" = 1'-0" and the
+     * room's elevations at 1/2", titled by the room's name, laid out by the rules (plan first, then the elevations);
+     * a second sheet for the same room replaces the first.
+     */
+    fun roomSheet(name: String, room: androidx.compose.ui.geometry.Rect, elevations: List<DrawingElement.ElevationView>, state: CanvasState): List<SheetLayout> {
+        val pad = state.inchesToPx(24f)
+        val r = room.inflate(pad)
+        val plan = SheetView(kind = SheetViewKind.PLAN, title = "$name plan", scale = PrintScale.HALF, crop = ViewCrop(r.left, r.top, r.right, r.bottom))
+        val elev = elevations.sortedBy { listOf(ViewerSide.BELOW, ViewerSide.LEFT, ViewerSide.ABOVE, ViewerSide.RIGHT).indexOf(it.spec.side) }.map {
+            SheetView(kind = SheetViewKind.ELEVATION, elementId = it.id, title = "$name, ${it.spec.side.looking}", scale = PrintScale.HALF)
+        }
+        val title = name
+        val others = state.sheets.filterNot { it.title == title }
+        val blank = SheetLayout(number = state.sheets.firstOrNull { it.title == title }?.number ?: Sheets.nextNumber("A", others), title = title, views = listOf(plan) + elev)
+        return arrangedSet(blank, others + blank, state)
     }
 
     /** The two schedule sheets every job starts with (Dan, Nov 28): grouped by trade, editable afterwards. */

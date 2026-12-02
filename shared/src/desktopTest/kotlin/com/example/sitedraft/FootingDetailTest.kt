@@ -59,7 +59,7 @@ class FootingDetailTest {
         assertTrue(n.none { it.contains("BOTTOM, CONTINUOUS") })
         assertTrue(n.contains("#4 VERTICAL DOWELS @ 4'-0\" O.C., HOOKED IN FOOTING"))
         assertTrue(n.contains("CELLS WITH DOWELS FILLED SOLID"))
-        assertTrue(n.contains("FORM-A-DRAIN BOTH SIDES (FORMS STAY AS DRAIN TILE)"))
+        assertTrue(n.contains("FORM-A-DRAIN 2 1/4\" X 8\" BOTH SIDES, FLUSH WITH TOP OF FOOTING (FORMS STAY AS DRAIN TILE)"))
         assertTrue(n.contains("12\" BLOCK FOUNDATION WALL"))
         assertTrue(n.none { it.contains("KEYWAY") })
         // Basement: foam on the wall, not on the footing.

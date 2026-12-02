@@ -511,6 +511,19 @@ fun MainScreen(
                         }
                     }
 
+                    // The Light layout card (Dec 1): opened from the library's Light layout button.
+                    state.lightLayoutCard?.let { spec ->
+                        BoxWithConstraints(Modifier.fillMaxSize()) {
+                            val density = LocalDensity.current
+                            val maxW = constraints.maxWidth.toFloat()
+                            val cardW = with(density) { 300.dp.toPx() }
+                            val pos = cardPinned ?: Offset(maxW - cardW - with(density) { 16.dp.toPx() }, with(density) { 80.dp.toPx() })
+                            com.example.sitedraft.ui.components.LightLayoutCard(spec = spec, onEvent = viewModel::onEvent,
+                                onDrag = { d -> cardPinned = Offset((pos.x + d.x).coerceIn(8f, (maxW - cardW - 8f).coerceAtLeast(8f)), (pos.y + d.y).coerceAtLeast(8f)) },
+                                modifier = Modifier.offset { androidx.compose.ui.unit.IntOffset(pos.x.toInt(), pos.y.toInt()) })
+                        }
+                    }
+
                     // Floating Action Bar for Selected Element (or a box-selected group - it
                     // only offers Copy/Delete/Close for a group since Move/Pt-to-Pt there are
                     // single-element tools; the group itself is moved by dragging it directly

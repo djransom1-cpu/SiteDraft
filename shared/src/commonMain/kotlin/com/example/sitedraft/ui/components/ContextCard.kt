@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -34,6 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -116,6 +118,7 @@ fun ContextCard(
                 element.category == PlanSymbols.WALLS && element.rotation % 90f == 0f -> WallSection(element, state, onEvent)
                 element.category == PlanSymbols.CABINETS -> CabinetSection(element, state, onEvent)
                 com.example.sitedraft.ui.canvas.Mep.isMep(element) -> MepSection(element, state, onEvent)
+                element.category == PlanSymbols.SHOWERS -> ShowerSection(element, onEvent)
                 else -> Text("More of its settings are in All settings.", style = MaterialTheme.typography.bodySmall)
             }
             TextButton(onClick = onAllSettings, modifier = Modifier.align(Alignment.End)) { Text("All settings") }
@@ -124,6 +127,36 @@ fun ContextCard(
 }
 
 private fun inchOf(state: CanvasState) = state.inchesToPx(1f)
+
+/** The shower card (Dan's card list, Nov 28): glass, curb, tile, niche, bench and shelves; the rest under All settings. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ShowerSection(e: DrawingElement.Symbol, onEvent: (DrawingEvent) -> Unit) {
+    val sh = com.example.sitedraft.ui.canvas.Shower
+    fun set(key: String, v: Float) = onEvent(DrawingEvent.UpdateElementProperty(e.id, key, v.toString()))
+    @Composable fun ChipRow(title: String, labels: List<String>, key: String) {
+        Text(title, style = MaterialTheme.typography.labelMedium)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            labels.forEachIndexed { i, l -> FilterChip(selected = sh.code(e, key) == i, onClick = { set(key, i.toFloat()) }, label = { Text(l) }) }
+        }
+    }
+    ChipRow("Glass", sh.glassLabels, sh.GLASS)
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        InchField("Curb height (0 = curbless)", sh.prop(e, sh.CURB_H), Modifier.weight(1f)) { set(sh.CURB_H, it) }
+        InchField("Wall tile size", sh.prop(e, sh.TILE_IN), Modifier.weight(1f)) { set(sh.TILE_IN, it) }
+    }
+    ChipRow("Niche", sh.wallChoiceLabels, sh.NICHE_WALL)
+    ChipRow("Bench", sh.wallChoiceLabels, sh.BENCH_WALL)
+    if (sh.code(e, sh.BENCH_WALL) != sh.NONE) ChipRow("Bench style", sh.benchStyleLabels, sh.BENCH_STYLE)
+    ChipRow("Shelves", sh.shelfKindLabels, sh.SHELF_KIND)
+    if (sh.code(e, sh.SHELF_KIND) != sh.SHELF_NONE) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            NumberField("How many (1-4)", sh.prop(e, sh.SHELF_N), Modifier.weight(1f)) { set(sh.SHELF_N, it.coerceIn(1f, 4f)) }
+            InchField("Lowest at", sh.prop(e, sh.SHELF_H), Modifier.weight(1f)) { set(sh.SHELF_H, it) }
+        }
+        ChipRow("Shelf material", sh.shelfMatLabels, sh.SHELF_MAT)
+    }
+}
 
 private fun title(e: DrawingElement.Symbol, state: CanvasState): String {
     PlanSymbols.cabinetName(e, state)?.let { return it }
@@ -454,6 +487,11 @@ private fun MepSection(e: DrawingElement.Symbol, state: CanvasState, onEvent: (D
     if (mep.isWallDevice(e.symbolName)) {
         InchField("Height to the bottom (in)", mep.mountIn(e)) { onEvent(DrawingEvent.UpdateElementProperty(e.id, mep.MOUNT_H, it.toString())) }
         Text("Shows on this wall's room elevations at that height.", style = MaterialTheme.typography.bodySmall)
+        // Box on its side (Dan: counter outlets are sometimes set horizontal).
+        if (mep.isOutlet(e.symbolName)) Row(verticalAlignment = Alignment.CenterVertically) {
+            Switch(checked = mep.horizontal(e), onCheckedChange = { on -> onEvent(DrawingEvent.UpdateElementProperty(e.id, mep.HORIZONTAL, if (on) "1" else "0")) })
+            Spacer(Modifier.width(8.dp)); Text("Box set horizontal")
+        }
     }
     // Airflow on registers and ducts; a duct gets the size that carries it (equal friction, Mep.roundFor).
     val airy = mep.isDuct(e.symbolName) || e.symbolName.contains("Register") || e.symbolName.startsWith("Return Grille")
@@ -477,6 +515,11 @@ private fun MepSection(e: DrawingElement.Symbol, state: CanvasState, onEvent: (D
         }
     }
     if (mep.isDuct(e.symbolName) || mep.isPipe(e.symbolName)) Text("Stretch it along the run with its handles.", style = MaterialTheme.typography.bodySmall)
+    // Dan, Dec 1: change the room's lights (how many, the pattern, how many to a switch) from any light or switch in it.
+    if (e.category == mep.ELECTRICAL && (mep.isSwitched(e.symbolName) || mep.isSwitch(e.symbolName)) &&
+        com.example.sitedraft.ui.canvas.ElectricalCode.roomAt(e.center, state) != null) {
+        androidx.compose.material3.Button(onClick = { onEvent(DrawingEvent.OpenRoomElectrical(e.center.x, e.center.y)) }) { Text("Change this room's lights and pattern") }
+    }
     if (e.category == mep.ELECTRICAL) {
         NumberField("Circuit #", e.properties[mep.CIRCUIT] ?: 0f) { onEvent(DrawingEvent.UpdateElementProperty(e.id, mep.CIRCUIT, it.toString())) }
     }

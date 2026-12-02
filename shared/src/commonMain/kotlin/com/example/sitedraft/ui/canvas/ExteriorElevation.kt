@@ -294,7 +294,7 @@ object ExteriorElevation {
         if (r != null && g != null) {
             val pitch = r.pitch / 12f
             val roofAtWall = plate + r.heelIn
-            val ov = r.overhangIn
+            val ov = Building.eaveFromFramingIn(s, r.overhangIn)
             val eaveTop = roofAtWall - ov * pitch
             val soffit = eaveTop - FASCIA_IN
             // A flat on top (Dan, Nov 26): the slopes stop at the deck, [inset] in from the walls.
@@ -308,8 +308,8 @@ object ExteriorElevation {
                     ViewerSide.BELOW, ViewerSide.LEFT -> r.endA to r.endB
                     ViewerSide.ABOVE, ViewerSide.RIGHT -> r.endB to r.endA
                 }
-                val eL = if (leftEnd == RoofEnd.HIP) -ov else -r.rakeIn
-                val eR = wallLen + if (rightEnd == RoofEnd.HIP) ov else r.rakeIn
+                val eL = if (leftEnd == RoofEnd.HIP) -ov else -Building.eaveFromFramingIn(s, r.rakeIn)
+                val eR = wallLen + if (rightEnd == RoofEnd.HIP) ov else Building.eaveFromFramingIn(s, r.rakeIn)
                 var rL = if (leftEnd == RoofEnd.HIP) (inset ?: (g.spanIn / 2f)) else eL
                 var rR = if (rightEnd == RoofEnd.HIP) wallLen - (inset ?: (g.spanIn / 2f)) else eR
                 if (rL > rR) { val m = (rL + rR) / 2f; rL = m; rR = m }

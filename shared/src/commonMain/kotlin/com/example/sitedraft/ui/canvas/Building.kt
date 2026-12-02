@@ -53,6 +53,116 @@ enum class CodeEdition(val label: String, val short: String, val footingTable: I
 enum class DrainTile(val label: String) { FORM_A_DRAIN("Form-A-Drain"), PERFORATED("4\" perforated pipe") }
 
 /**
+ * The footing's continuous bars to order (Dan, Nov 28): 20' sticks, lapped 40 bar diameters where they're tied
+ * together (20" for #4, 25" for #5). Each run between corners, each bar line (top and bottom) on its own.
+ */
+object FootingRebar {
+    const val STICK_FT = 20f
+    const val LAP_DIAMETERS = 40f
+
+    fun lapIn(size: Int): Float = LAP_DIAMETERS * size / 8f
+
+    /** Sticks for one bar line [ft] long. */
+    fun sticksFor(ft: Float, lapFt: Float): Int =
+        if (ft <= STICK_FT + 1e-3f) 1 else kotlin.math.ceil((ft - lapFt) / (STICK_FT - lapFt) - 1e-4f).toInt()
+
+    /** (sticks, bar lines' total feet) for the house footings the plan makes; zeros with no bars. */
+    fun count(state: CanvasState): Pair<Int, Float> {
+        val b = state.building
+        val lines = b.footingBarsTop + b.footingBarsBottom
+        if (lines <= 0) return 0 to 0f
+        val k = state.inchesToPx(1f).takeIf { it > 0f } ?: return 0 to 0f
+        val lapFt = lapIn(b.rebarSize) / 12f
+        var sticks = 0; var feet = 0f
+        for (r in DerivedLayers.planParts(state).filter { it.symbolName == Structure.FOOTING && it.id.contains("ftg:") }) {
+            val ft = maxOf(r.size.width, r.size.height) / k / 12f
+            sticks += sticksFor(ft, lapFt) * lines; feet += ft * lines
+        }
+        return sticks to feet
+    }
+}
+
+/**
+ * What holds a footing's top bars up (Dan, Nov 28): Form-A-Drain's own spreaders on its footings, rebar chairs (or brick)
+ * in regular forms, one chair under each bar; both every 4' and at each corner both ways. A spreader carries all the top bars, a chair one bar.
+ */
+object TopBarSupports {
+    const val EVERY_FT = 4f
+
+    /** (spreaders, chairs) for the house footings the plan makes; zeros with no top bars. */
+    fun count(state: CanvasState): Pair<Int, Int> {
+        if (state.building.footingBarsTop <= 0) return 0 to 0
+        val k = state.inchesToPx(1f).takeIf { it > 0f } ?: return 0 to 0
+        val runs = DerivedLayers.planParts(state).filter { it.symbolName == Structure.FOOTING && it.id.contains("ftg:") }
+        fun of(list: List<DrawingElement.Symbol>): Int {
+            var along = 0; var joined = 0; var free = 0
+            for (r in list) {
+                val ft = maxOf(r.size.width, r.size.height) / k / 12f
+                along += (kotlin.math.ceil(ft / EVERY_FT - 1e-4f).toInt() - 1).coerceAtLeast(0)
+                val j = Structure.prop(r, Structure.JOIN).toInt()
+                joined += (if (j % 3 != 0) 1 else 0) + (if (j / 3 != 0) 1 else 0)
+                free += (if (j % 3 == 0) 1 else 0) + (if (j / 3 == 0) 1 else 0)
+            }
+            return if (list.isEmpty()) 0 else along + (joined / 2) * 2 + free
+        }
+        val (fad, other) = runs.partition { Structure.prop(it, Structure.DRAIN).toInt() == 1 }
+        // A spreader carries every top bar; a chair carries one (Dan, Nov 28): chairs at each spot, one per top bar.
+        return of(fad) to of(other) * state.building.footingBarsTop
+    }
+}
+
+/**
+ * Form-A-Drain profiles (Dan, Nov 28): the forms stay as the drain tile, so the profile sits flush with the top of the
+ * footing; where the footing is thicker than the profile, the trench is dug deeper and the concrete runs below the form.
+ * Default: the tallest profile that fits the footing. Sold in 12' lineals, with corners, couplings and drain outlets.
+ */
+object FormADrain {
+    /** Height to width, inches: 2-1/4" x 4", 6", 8"; 1-1/2" x 10". */
+    val profiles = listOf(4f to 2.25f, 6f to 2.25f, 8f to 2.25f, 10f to 1.5f)
+    const val LINEAL_FT = 12f
+
+    /** The profile height for [s]: picked in Job specs, else the tallest that fits the footing. */
+    fun heightIn(s: BuildingSettings): Float = s.formADrainIn?.takeIf { h -> profiles.any { it.first == h } }
+        ?: profiles.lastOrNull { it.first <= s.footingThicknessIn + 0.01f }?.first ?: profiles.first().first
+    fun widthIn(s: BuildingSettings): Float = profiles.first { it.first == heightIn(s) }.second
+    fun label(s: BuildingSettings): String = "Form-A-Drain ${formatInches(widthIn(s))}\" x ${formatInches(heightIn(s))}\""
+
+    /** What to order (Nov 28): both lines, inside and outside the footing. */
+    data class Parts(val lineals: Int, val corners: Int, val couplings: Int, val outlets: Int, val feet: Float, val spreaders: Int = 0)
+
+    /** Rebar spreaders (Dan, Nov 28): Form-A-Drain's own, hooked on the forms, every 4' and at each corner both ways. */
+    const val SPREADER_EVERY_FT = 4f
+
+    /** Outlets (Dan, Nov 28): one near every corner and every 20' between. */
+    const val OUTLET_EVERY_FT = 20f
+
+    /**
+     * From the footings the plan makes (each run between corners): per line, ceil(run / 12') lineals and one fewer
+     * couplings, a corner at each joined end, an outlet near each corner and every 20' along; times two lines.
+     * Null when the footings don't use Form-A-Drain.
+     */
+    fun parts(state: CanvasState): Parts? {
+        val k = state.inchesToPx(1f).takeIf { it > 0f } ?: return null
+        val runs = DerivedLayers.planParts(state).filter { it.symbolName == Structure.FOOTING && Structure.prop(it, Structure.DRAIN).toInt() == 1 }
+        if (runs.isEmpty()) return null
+        var lineals = 0; var couplings = 0; var joinedEnds = 0; var between = 0; var feet = 0f; var spreadAlong = 0; var freeEnds = 0
+        for (r in runs) {
+            val ft = maxOf(r.size.width, r.size.height) / k / 12f
+            val n = kotlin.math.ceil(ft / LINEAL_FT - 1e-4f).toInt().coerceAtLeast(1)
+            lineals += n; couplings += n - 1; feet += ft
+            between += (ft / OUTLET_EVERY_FT - 1e-4f).toInt()
+            val j = Structure.prop(r, Structure.JOIN).toInt()
+            joinedEnds += (if (j % 3 != 0) 1 else 0) + (if (j / 3 != 0) 1 else 0)
+            freeEnds += (if (j % 3 == 0) 1 else 0) + (if (j / 3 == 0) 1 else 0)
+            spreadAlong += (kotlin.math.ceil(ft / SPREADER_EVERY_FT - 1e-4f).toInt() - 1).coerceAtLeast(0)
+        }
+        val corners = joinedEnds / 2
+        val spreaders = if (state.building.footingBarsTop > 0) spreadAlong + corners * 2 + freeEnds else 0
+        return Parts(lineals * 2, corners * 2, couplings * 2, (corners + between) * 2, feet * 2, spreaders)
+    }
+}
+
+/**
  * An upper floor: its name and the elevation of the top of its subfloor, inches. [joistDepthIn]: its own joist depth
  * (Dan, Nov 27: joist size per floor), null = the same as the first floor's.
  */
@@ -74,6 +184,8 @@ data class BuildingSettings(
     val subfloorIn: Float = 0.75f,
     /** Joist depth, inches (a 2x10 is 9 1/4"). */
     val joistDepthIn: Float = 9.25f,
+    /** Floor joist species and grade for the span check ([JoistSpans], 2015 IRC R502.3.1(2)); text, so older copies read it. */
+    val joistSpecies: String = JoistSpans.DEFAULT,
     val sillIn: Float = 1.5f,
     /** Foundation wall height in block courses above the footing. */
     val blockCourses: Int = 11,
@@ -105,6 +217,8 @@ data class BuildingSettings(
     /** Vertical bars from the footing up into the wall, on centre, inches (Dan: every 4' on a basement, code). */
     val dowelSpacingIn: Float = 48f,
     val drainTile: DrainTile = DrainTile.FORM_A_DRAIN,
+    /** Form-A-Drain profile height, inches (4, 6, 8 or 10); null = the tallest that fits the footing ([FormADrain]). */
+    val formADrainIn: Float? = null,
     /** Anchor bolts (Dan): 1/2" bolts this far in from each corner or end of the sill, inches. */
     val anchorBoltEndIn: Float = 12f,
     /** ...and this far apart between (Dan: 32" o.c., never more than 4'). */
@@ -294,6 +408,8 @@ data class RoofSettings(
     val girderHeightIn: Float = 60f,
     /** Garage and wing trusses' spacing (Dan: residential trusses 24" o.c.), whatever the house is framed with. */
     val addOnOcIn: Float = 24f,
+    /** Frieze board at the top of the wall under the soffit (Dan, Nov 28: depends on the architect; he prefers it), its width, inches: a 1x6 by default, 0 = none. */
+    val friezeIn: Float = 5.5f,
     /**
      * A flat on top (Dan, Nov 26: the Ransom House): the slopes stop at a flat deck instead of meeting at a ridge.
      * [flatAtIn] is the deck's elevation; null = at the height of the main gable (the highest full-height wing's ridge),
@@ -433,8 +549,25 @@ object Building {
      * the foundation runs this far past the framing's outside face, inches; 0 with no masonry veneer.
      */
     const val BRICK_LEDGE_IN = 4f
-    fun brickLedgeIn(s: BuildingSettings): Float =
-        if (s.exterior?.main == WallFinish.BRICK || s.exterior?.main == WallFinish.STONE) BRICK_LEDGE_IN else 0f
+    fun brickLedgeIn(s: BuildingSettings): Float {
+        // Brick always needs a ledge (Dan), a brick or stone skirt under siding too (Nov 28).
+        fun masonry(f: WallFinish?) = f == WallFinish.BRICK || f == WallFinish.STONE
+        return if (masonry(s.exterior?.main) || masonry(s.exterior?.wainscot)) BRICK_LEDGE_IN else 0f
+    }
+
+    /**
+     * Roof overhang and rake (Dan, Nov 28): on a brick or stone house they're measured past the masonry face, always (12"
+     * past the brick; for brick add 4-1/2", so 16-1/2" from the framing), eaves and gable rakes alike; on a siding house from the framing as before. The eave's distance from the
+     * framing's outside face, inches, for a typed overhang [ov].
+     */
+    fun masonryFaceIn(s: BuildingSettings): Float = when {
+        // Dan, Nov 28: "generally we add 4-1/2" for the brick" (12" overhang = 16-1/2" from the framing).
+        BrickVeneer.main(s) && !BrickVeneer.isStone(s) -> BRICK_EAVE_ADD_IN
+        BrickVeneer.main(s) -> -BrickVeneer.outerX(s)   // stone: its drawn face (4" stone on the wrap)
+        else -> 0f
+    }
+    const val BRICK_EAVE_ADD_IN = 4.5f
+    fun eaveFromFramingIn(s: BuildingSettings, ov: Float): Float = ov + masonryFaceIn(s)
 
     /** How far the footing runs past the wall (outside, inside), inches: centred unless set. */
     fun footingProjections(s: BuildingSettings): Pair<Float, Float> {

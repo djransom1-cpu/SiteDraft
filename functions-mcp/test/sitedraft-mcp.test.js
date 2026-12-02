@@ -340,6 +340,15 @@ async function main() {
   assert.strictEqual((await call(client, "restore_project", { project: "L" })).restored, "L");
   assert.strictEqual((await call(client, "read_drawing", { project: "L" })).walls.length, 8);
   assert(Array.isArray(await call(client, "list_projects", {})));
+  // A framing elevation through add_elevation (Nov 28); read_drawing says it's one. Undone after.
+  {
+    const dd = await call(client, "read_drawing", { project: "Ransom Kitchen" });
+    const fe = await call(client, "add_elevation", { project: "Ransom Kitchen", wall_id: dd.walls[0].id, framing: true });
+    assert(!fe.error, JSON.stringify(fe));
+    const ev = (await call(client, "read_drawing", { project: "Ransom Kitchen" })).elevations;
+    assert(ev.some((e) => e.framing === true), "framing elevation listed");
+    await call(client, "undo_last_change", { project: "Ransom Kitchen" });
+  }
   // change_history and undo several steps (Nov 28).
   const hist = await call(client, "change_history", { project: "Ransom Kitchen" });
   assert(hist.changes.length >= 2 && hist.changes[0].step === 1 && typeof hist.changes[0].tool === "string");
@@ -486,6 +495,21 @@ async function main() {
   assert.strictEqual(vs.elements.find((e) => e.id === rod.placed.id).properties.widthInches, 70.5);
   const bs = vs.elements.find((e) => e.id === base.placed.id).properties;
   assert.deepStrictEqual([bs.front, bs.doorStyle, bs.hardware], [3, 1, 1]);
+  // Showers from the library, with settings in words (Nov 28); the rest keep the type's defaults.
+  const sh = await call(client, "place_symbol", { project: "Voice", name: "Alcove Shower 60x36", x: 400, y: 300,
+    shower: { tile: "subway", tile_size: "3x6", valve_wall: "right", valve_height: "46", drain: "linear", door_side: "left", hinge: "panel" } });
+  assert(!sh.error, sh.error);
+  let shp = (await S.readProject(db, uid, "Voice")).state.elements.find((e) => e.id === sh.placed.id).properties;
+  assert.deepStrictEqual([shp.shTilePat, shp.shTileIn, shp.shTileLen, shp.shValveWall, shp.shValveH, shp.shDrain, shp.shDoorSide, shp.shHingeOn],
+    [1, 3, 6, 2, 46, 1, 0, 1]);
+  assert.strictEqual(shp.widthInches, 60);
+  const she = await call(client, "edit_element", { project: "Voice", id: sh.placed.id, shower: { drain: "center", glass: "sliding", niche: "none" } });
+  assert.deepStrictEqual(she.changed, ["shower"]);
+  shp = (await S.readProject(db, uid, "Voice")).state.elements.find((e) => e.id === sh.placed.id).properties;
+  assert.deepStrictEqual([shp.shDrain, shp.shGlass, shp.shNicheWall, shp.shValveWall], [0, 2, 3, 2]);
+  assert((await call(client, "place_symbol", { project: "Voice", name: "Walk-In Shower 60x36", x: 400, y: 450, shower: { tile: "plaid" } })).error.includes("tile"));
+  assert((await call(client, "place_symbol", { project: "Voice", name: "Washer", x: 20, y: 450, shower: { drain: "linear" } })).error.includes("Showers library"));
+  assert((await call(client, "edit_element", { project: "Voice", id: washer.placed.id, shower: { drain: "linear" } })).error.includes("showers"));
   // Hardwood in the kitchen, then again (replaced, not stacked); the bedroom by a point.
   const h1 = await call(client, "hatch_area", { project: "Voice", room: "kitchen", pattern: "hardwood", size: 5, length: 48 });
   assert.strictEqual(h1.hatched.pattern, "PLANKS");

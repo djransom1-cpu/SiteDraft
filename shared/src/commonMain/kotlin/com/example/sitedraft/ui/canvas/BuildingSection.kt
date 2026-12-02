@@ -77,7 +77,8 @@ object BuildingSection {
         note("${s.drainTile.label.uppercase()} DRAIN TILE, INSIDE AND OUTSIDE", -projOut - 3f, footTop + 2f)
         note("${s.foundationWall.callout} FOUNDATION WALL", fw / 2f, (footTop + foundTop) / 2f)
         if (s.foundationFoamIn > 0f) {
-            rect(-s.foundationFoamIn, grade - 12f, 0f, foundTop - 2f, Shower.Ink.THIN)
+            // On the outside of the foundation, always stopping at grade (Dan, Nov 28).
+            rect(-s.foundationFoamIn, footTop, 0f, grade, Shower.Ink.THIN)
             note("${formatInches(s.foundationFoamIn)}\" RIGID FOAM", -s.foundationFoamIn / 2f, grade - 2f)
         }
         line(-60f, grade, -s.foundationFoamIn, grade, Shower.Ink.LINE)
@@ -156,7 +157,7 @@ object BuildingSection {
         if (r != null && r.pitch > 0f) {
             val rise = r.pitch / 12f
             val heel = plateTop + r.heelIn
-            val ov = r.overhangIn
+            val ov = Building.eaveFromFramingIn(s, r.overhangIn)
             val ridge = heel + (W / 2f) * rise
             ridgeTop = ridge + 6f
             val eaveL = heel - ov * rise
@@ -198,7 +199,7 @@ object BuildingSection {
         }
 
         // Level marks down the right side.
-        val markX = W + (r?.overhangIn ?: 12f) + 18f
+        val markX = W + Building.eaveFromFramingIn(s, r?.overhangIn ?: 12f) + 18f
         fun level(name: String, e: Float) {
             line(W + 4f, e, markX + 6f, e, Shower.Ink.DASHED)
             parts.add(Shower.Part.Poly(listOf(pt(markX, e), pt(markX - 3f, e + 5f), pt(markX + 3f, e + 5f)), true, Shower.Ink.LINE))
@@ -212,7 +213,7 @@ object BuildingSection {
         if (basement) level("T.O. SLAB", Building.basementFloorIn(s))
         level("T.O. FOOTING", footTop)
 
-        val ov = r?.overhangIn ?: 12f
+        val ov = Building.eaveFromFramingIn(s, r?.overhangIn ?: 12f)
         val leftCol = -ov - 70f
         // Room for the notes' text to the left of their column (about 5" of paper at 1/4" = 1'-0") and the level marks' to the right.
         val extent = Rect(leftCol - 260f, -(ridgeTop + 12f), markX + 150f, -(footBot - 12f))

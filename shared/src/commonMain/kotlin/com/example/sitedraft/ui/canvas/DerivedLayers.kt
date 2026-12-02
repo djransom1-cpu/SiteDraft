@@ -358,7 +358,9 @@ object DerivedLayers {
                     mapOf(Structure.THICK to s.footingThicknessIn,
                         Structure.JOIN to (joinStart + 3 * joinEnd).toFloat(), Structure.INNER to innerSign,
                         // Drain tile on basement footings (Dan): Form-A-Drain unless picked otherwise.
-                        Structure.DRAIN to if (s.foundation != FoundationType.BASEMENT) 0f else if (s.drainTile == DrainTile.FORM_A_DRAIN) 1f else 2f))
+                        Structure.DRAIN to if (s.foundation != FoundationType.BASEMENT) 0f else if (s.drainTile == DrainTile.FORM_A_DRAIN) 1f else 2f,
+                        // Its rebar, for the callout (Nov 28).
+                        Structure.REBAR to s.rebarSize.toFloat(), Structure.BARS_TOP to s.footingBarsTop.toFloat(), Structure.BARS_BOT to s.footingBarsBottom.toFloat()))
             }
             // Porches on the first-floor plan (Porches, Nov 23): their footings, walls, piers and posts.
             val porches = state.elements.filterIsInstance<DrawingElement.Symbol>().filter {
@@ -411,7 +413,12 @@ object DerivedLayers {
                 Structure.JOIST to Structure.joistCodeFor(s.joistDepthIn).toFloat(),
                 Structure.DIRECTION to if (joistsUpDown) 1f else 0f,
                 Structure.BEAMS to beams.toFloat(),
-                Structure.BEAM_SECTION to sectionIndex.toFloat()
+                Structure.BEAM_SECTION to sectionIndex.toFloat(),
+                // The posts, for the beam's note (Dan, Nov 28: one note on the beam).
+                Structure.POST_SECTION to (main?.post?.let { SteelEngine.AISC_DATABASE.indexOf(it) } ?: -1).toFloat(),
+                Structure.POST_COUNT to ((main?.spans ?: 1) - 1).coerceAtLeast(0).toFloat(),
+                Structure.POST_OC_IN to if (main == null || main.postsByHand) 0f else main.spanFt * 12f,
+                Structure.POST_KIND to if (s.structure.post == PostType.HSS) 1f else 0f
             ))
         out += bay
         val layout = Structure.bayLayout(bay, bay.size.width, bay.size.height, inch)

@@ -9,6 +9,8 @@ import com.example.sitedraft.platform.ioDispatcher
 import com.example.sitedraft.platform.nowMillis
 import com.example.sitedraft.platform.randomId
 import com.example.sitedraft.ui.canvas.ClaudeCommands
+import com.example.sitedraft.ui.canvas.ClaudePicture
+import com.example.sitedraft.ui.canvas.ClaudeCalc
 import com.example.sitedraft.ui.canvas.DrawingEvent
 import com.example.sitedraft.ui.canvas.DrawingManager
 import kotlinx.coroutines.CoroutineScope
@@ -113,11 +115,48 @@ class ClaudeBridge(
         return true
     }
 
+    /** Draws the plan or a sheet and answers with it as a PNG (base64), kept under Firestore's 1 MB a document. */
+    @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
+    private suspend fun picture(cmd: ClaudeCommandDoc, what: String, maxPx: Int): Pair<String, String> {
+        if (cmd.project.isNotEmpty() && cmd.project != manager.openProjectName()) {
+            var opened = false
+            onMain { opened = manager.openForClaude(cmd.project) }
+            if (!opened) return fail("Site Draft on ${platform.name} has '${manager.openProjectName()}' open and has no project named '${cmd.project}'.")
+        }
+        var px = maxPx
+        while (true) {
+            var r: ClaudePicture.Result? = null
+            var err: String? = null
+            onMain { try { r = ClaudePicture.render(manager.state.value, what, px) } catch (e: Exception) { err = e.message ?: "The picture could not be drawn." } }
+            err?.let { return fail(it) }
+            val pic = r ?: return fail("The picture could not be drawn.")
+            val b64 = kotlin.io.encoding.Base64.encode(pic.png)
+            if (b64.length > 900_000 && px > 500) { px = (px * 0.7f).toInt(); continue }
+            return "done" to buildJsonObject {
+                put("device", platform.name); put("ran", 0)
+                put("picture", buildJsonObject { put("what", pic.what); put("width", pic.width); put("height", pic.height); put("mimeType", "image/png"); put("base64", b64) })
+            }.toString()
+        }
+    }
+
     private fun fail(message: String): Pair<String, String> =
         "error" to buildJsonObject { put("device", platform.name); put("error", message); put("ran", 0) }.toString()
 
     /** Runs one batch; ("done" | "error", result JSON). */
     suspend fun run(cmd: ClaudeCommandDoc): Pair<String, String> {
+        ClaudePicture.asked(cmd.actions)?.let { (what, px) -> return picture(cmd, what, px) }
+        ClaudeCalc.asked(cmd.actions)?.let { args ->
+            if (cmd.project.isNotEmpty() && cmd.project != manager.openProjectName()) {
+                var opened = false
+                onMain { opened = manager.openForClaude(cmd.project) }
+                if (!opened) return fail("Site Draft on ${platform.name} has '${manager.openProjectName()}' open and has no project named '${cmd.project}'.")
+            }
+            var out: kotlinx.serialization.json.JsonObject? = null
+            var err: String? = null
+            onMain { try { out = ClaudeCalc.run(manager.state.value, args) } catch (e: Exception) { err = e.message ?: "The beam engine failed." } }
+            err?.let { return fail(it) }
+            return "done" to (out ?: return fail("The beam engine failed.")).toString()
+        }
         val events: List<DrawingEvent> = try {
             ClaudeCommands.decodeAll(cmd.actions)
         } catch (e: Exception) {

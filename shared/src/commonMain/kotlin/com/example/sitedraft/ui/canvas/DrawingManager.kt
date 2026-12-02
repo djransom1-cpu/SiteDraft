@@ -292,7 +292,7 @@ class DrawingManager(private val platform: Platform = NoopPlatform) : ProjectSyn
             is DrawingEvent.StartPlacement -> _state.value = _state.value.copy(pendingPlacement = event.placement, placementPreview = null)
             is DrawingEvent.PreviewPlacementAt -> _state.value.pendingPlacement?.let { pending ->
                 // Calibration points are not snapped, so neither is their crosshair.
-                val at = if (pending is Placement.Calibrate || pending is Placement.Plan || pending is Placement.Hatch || pending is Placement.DimensionRoom || pending is Placement.RoomElevations || pending is Placement.RoomFinish || pending is Placement.RoomElectrical) event.point else findSnapPoint(event.point)
+                val at = if (pending is Placement.Calibrate || pending is Placement.Plan || pending is Placement.Hatch || pending is Placement.DimensionRoom || pending is Placement.RoomElevations || pending is Placement.RoomSheet || pending is Placement.RoomFinish || pending is Placement.RoomElectrical || pending is Placement.LightLayout) event.point else findSnapPoint(event.point)
                 _state.value = _state.value.copy(placementPreview = at)
             }
             is DrawingEvent.PlaceAt -> _state.value.pendingPlacement?.let { pending ->
@@ -300,6 +300,16 @@ class DrawingManager(private val platform: Platform = NoopPlatform) : ProjectSyn
                 val point = findSnapPoint(event.point)
                 when (pending) {
                     is Placement.Symbol -> {
+                        // A bath accessory tapped onto a wall elevation goes on that wall in the plan, at the tapped height
+                        // (Dec 1), and so shows in the elevation as itself.
+                        if (BathAccessories.isAccessory(pending.name)) BathAccessories.onElevation(pending.name, event.point, _state.value)?.let { (c, rot, h) ->
+                            addSymbol(pending.name, pending.category, c, rot)
+                            val id = _state.value.selectedElementId
+                            _state.value = _state.value.copy(elements = _state.value.elements.map { e ->
+                                if (e.id == id && e is DrawingElement.Symbol) e.copy(properties = e.properties + (BathAccessories.PROP_HEIGHT_IN to h)) else e })
+                            notify("${pending.name} on the wall at ${formatInches(h)}\" to its middle; it's in the plan against this wall.")
+                            return
+                        }
                         // A door or window tapped on a wall sits in that wall, turned to match it.
                         val opening = if (pending.category == PlanSymbols.DOORS_WINDOWS)
                             FloorPlan.alignOpening(pending.name, event.point, point, _state.value, pending.widthIn) else null
@@ -310,10 +320,18 @@ class DrawingManager(private val platform: Platform = NoopPlatform) : ProjectSyn
                     is Placement.Room -> placeRoom(point, pending)
                     is Placement.Elevation -> placeElevation(point, pending)
                     is Placement.RoomElevations -> placeRoomElevations(event.point, pending.walls)
+                    is Placement.RoomSheet -> addRoomSheet(event.point)
                     is Placement.RoomFinish -> addRoomFinish(event.point, pending.name)
                     is Placement.RoomElectrical -> {
                         if (ElectricalCode.roomAt(event.point, _state.value) == null) notify("No room there: tap inside a room with walls all around.")
                         else _state.value = _state.value.copy(electricalRoom = event.point, selectedElementId = null)
+                    }
+                    // The Light layout tool: a tap in a room, or two corners of an area (the first tap is kept and the
+                    // placement asks for the second). Unsnapped.
+                    is Placement.LightLayout -> when {
+                        !pending.area -> onEvent(DrawingEvent.LayOutLights(event.point.x, event.point.y, pending.spec))
+                        pending.first == null -> _state.value = _state.value.copy(pendingPlacement = pending.copy(first = event.point))
+                        else -> onEvent(DrawingEvent.LayOutLights(pending.first.x, pending.first.y, pending.spec, event.point.x, event.point.y))
                     }
                     // Unsnapped: the tap only has to land inside the area.
                     is Placement.Hatch -> placeHatch(event.point, pending)
@@ -672,9 +690,30 @@ class DrawingManager(private val platform: Platform = NoopPlatform) : ProjectSyn
                 pushUndoSnapshot()
                 val withOpts = s0.copy(roomElectrical = s0.roomElectrical.filter { it.id != old?.id } + opts)
                 _state.value = ElectricalCode.apply(withOpts, room.rect.center)
+                ElectricalCode.lastNotes.firstOrNull()?.let { notify(it) }
                 triggerAutoSave()
             }
+            is DrawingEvent.LayOutLights -> {
+                // The Light layout tool (Dec 1): lights over a room, or over the box between two corners.
+                val corner = if (event.x2 != null && event.y2 != null) Offset(event.x2, event.y2) else null
+                val before = _state.value
+                val (after, msg) = ElectricalCode.layOut(before, Offset(event.x, event.y), event.spec, corner)
+                if (after !== before) {
+                    pushUndoSnapshot()
+                    _state.value = LayerEdits.setVisible(after, ElectricalCode.layerId(after), true).state
+                    triggerAutoSave()
+                }
+                notify(msg)
+            }
+            is DrawingEvent.OpenLightLayout -> _state.value = _state.value.copy(lightLayoutCard = event.spec)
+            DrawingEvent.CloseLightLayout -> _state.value = _state.value.copy(lightLayoutCard = null)
             DrawingEvent.CloseRoomElectrical -> _state.value = _state.value.copy(electricalRoom = null)
+            // The Room card for the room around a light or switch (its "Change this room's lights" button, Dec 1).
+            is DrawingEvent.OpenRoomElectrical -> {
+                val p = Offset(event.x, event.y)
+                if (ElectricalCode.roomAt(p, _state.value) == null) notify("No room there: tap inside a room with walls all around.")
+                else _state.value = _state.value.copy(electricalRoom = p, lightLayoutCard = null)
+            }
             is DrawingEvent.NameRoom -> {
                 val s = _state.value
                 val p = Offset(event.x, event.y)
@@ -834,6 +873,7 @@ class DrawingManager(private val platform: Platform = NoopPlatform) : ProjectSyn
                 replaceOwnedDimensionsMany(sets)
             }
             is DrawingEvent.AddRoomElevations -> placeRoomElevations(event.point, event.walls)
+            is DrawingEvent.AddRoomSheet -> addRoomSheet(event.point)
             is DrawingEvent.AddWallArt -> addDecor(event.elevationId, Picture(name = event.name, bitmap = WallDecorations.shrink(event.bitmap)), WallDecor.ART, 0f)
             is DrawingEvent.AddPatternWallpaper -> {
                 val p = WallpaperPatterns.find(event.pattern)
@@ -962,6 +1002,8 @@ class DrawingManager(private val platform: Platform = NoopPlatform) : ProjectSyn
                 }
             } catch (e: Exception) {
                 platform.log("SiteDraft", "restore failed: ${e.message}")
+                val name = runCatching { storage.read(LAST_PROJECT_FILE)?.trim() }.getOrNull()?.ifBlank { null }
+                withContext(Dispatchers.Main) { notify(couldNotOpenMessage(name ?: "the last project")) }
             }
         }
     }
@@ -3114,6 +3156,30 @@ class DrawingManager(private val platform: Platform = NoopPlatform) : ProjectSyn
         triggerAutoSave()
     }
 
+    /** A sheet for the room around [point] (Nov 28, area sheets): the plan cropped to it and its elevations. */
+    private fun addRoomSheet(point: Offset) {
+        val s0 = _state.value
+        val room = ElectricalCode.roomAt(point, s0) ?: run { notify("No room there: tap inside a room with walls all around."); return }
+        val name = room.name.takeUnless { it.startsWith("Room ") } ?: ""
+        if (name.isEmpty()) { notify("Name this room first (tap its red tag), so its sheet and elevations carry the name."); return }
+        // The room's elevations: named for it, or (made before names, Nov 28) of its walls cut to the same stretch.
+        fun ofRoom(st: CanvasState): List<DrawingElement.ElevationView> {
+            val faces = RoomElevations.faces(point, st)
+            return st.elements.filterIsInstance<DrawingElement.ElevationView>().filter { v ->
+                v.spec.roomName == name || faces.any { f -> f.wall.id == v.spec.wallId && f.side == v.spec.side &&
+                    kotlin.math.abs(f.fromIn - v.spec.fromIn) < 1f && kotlin.math.abs(f.toIn - v.spec.toIn) < 1f }
+            }.distinctBy { it.spec.wallId to it.spec.side }
+        }
+        if (ofRoom(s0).isEmpty()) placeRoomElevations(point, emptyList())
+        val s = _state.value
+        val elevations = ofRoom(s)
+        val sheets = SheetLayoutRules.roomSheet(name, room.rect, elevations, s)
+        pushUndoSnapshot()
+        _state.value = s.copy(sheets = sheets)
+        notify("Sheet '$name': its plan and ${elevations.size} elevations")
+        triggerAutoSave()
+    }
+
     /** Art or wallpaper on the wall face an elevation shows (WallDecor, Nov 25); the picture joins the project. */
     private fun addDecor(elevationId: String, picture: Picture, kind: Int, repeatIn: Float) {
         val s = _state.value
@@ -3476,7 +3542,11 @@ class DrawingManager(private val platform: Platform = NoopPlatform) : ProjectSyn
                                     if ((element.symbolName == "I-Beam") || element.symbolName.contains("W-Beam")) {
                                         element
                                     } else {
-                                        element.copy(size = Size(pixelValue, element.size.height))
+                                        // Keep the symbol's real size in its Properties too (Nov 28: a guard stretched to 10' still said 48").
+                                        val inch = _state.value.inchesToPx(1f)
+                                        val keep = element.category != PlanSymbols.WALLS && inch > 0f && "widthInches" in element.properties
+                                        element.copy(size = Size(pixelValue, element.size.height),
+                                            properties = if (keep) element.properties + ("widthInches" to pixelValue / inch) else element.properties)
                                     }
                                 }
                                 else -> element
@@ -3492,7 +3562,10 @@ class DrawingManager(private val platform: Platform = NoopPlatform) : ProjectSyn
                                     if ((element.symbolName == "I-Beam") || element.symbolName.contains("W-Beam")) {
                                         element
                                     } else {
-                                        element.copy(size = Size(element.size.width, pixelValue))
+                                        val inch = _state.value.inchesToPx(1f)
+                                        val keep = element.category != PlanSymbols.WALLS && inch > 0f && "depthInches" in element.properties
+                                        element.copy(size = Size(element.size.width, pixelValue),
+                                            properties = if (keep) element.properties + ("depthInches" to pixelValue / inch) else element.properties)
                                     }
                                 }
                                 else -> element
@@ -3559,6 +3632,12 @@ class DrawingManager(private val platform: Platform = NoopPlatform) : ProjectSyn
                         }
                         // An electrical box's or grille's height to its bottom, inches (Mep, Nov 27): blank goes back to the default.
                         // Airflow (CFM) on a register or duct, a device's circuit: 0 or blank clears it.
+                        // A plug set on its side (Nov 28): 1 = horizontal, 0 clears it.
+                        Mep.HORIZONTAL -> {
+                            if (element !is DrawingElement.Symbol || !Mep.isOutlet(element.symbolName)) return@map element
+                            if ((value.trim().toFloatOrNull() ?: 0f) >= 0.5f) element.copy(properties = element.properties + (property to 1f))
+                            else element.copy(properties = element.properties - property)
+                        }
                         Mep.CFM, Mep.CIRCUIT -> {
                             if (element !is DrawingElement.Symbol || !Mep.isMep(element)) return@map element
                             val v = value.trim().toFloatOrNull() ?: 0f
@@ -3578,7 +3657,7 @@ class DrawingManager(private val platform: Platform = NoopPlatform) : ProjectSyn
                             if (v >= 0f) element.copy(properties = element.properties + (property to v)) else element
                         }
                         // A door's or window's own height / a window's sill, in inches ("6 1/2" welcome).
-                        PlanSymbols.PROP_SILL_IN, PlanSymbols.PROP_HEIGHT_IN, Mirrors.PROP_FRAME_IN -> {
+                        PlanSymbols.PROP_SILL_IN, PlanSymbols.PROP_HEIGHT_IN, Mirrors.PROP_FRAME_IN, BathAccessories.PROP_HEIGHT_IN -> {
                             val v = parseInches(value) ?: return@map element
                             if (element is DrawingElement.Symbol && v >= 0f) element.copy(properties = element.properties + (property to v)) else element
                         }
@@ -4097,7 +4176,12 @@ class DrawingManager(private val platform: Platform = NoopPlatform) : ProjectSyn
     private fun reloadFromStorage(name: String) {
         val storage = platform.storage ?: return
         try {
-            val projectData = storage.read(projectFileName(name)) ?: return
+            val projectData = storage.read(projectFileName(name)) ?: run {
+                // With cloud sync on, a project that isn't on this device yet is fetched next and opens then;
+                // without it there's nothing coming, so say so instead of doing nothing (Dec 2).
+                if (sync == null) notify("Couldn't open $name: its file isn't on this device.")
+                return
+            }
             val loadedState = json.decodeFromString(CanvasState.serializer(), projectData)
             // When loading, preserve the available projects list from current session
             val cur = _state.value
@@ -4133,8 +4217,13 @@ class DrawingManager(private val platform: Platform = NoopPlatform) : ProjectSyn
             if (_state.value !== beforeSync) triggerAutoSave()
         } catch (e: Exception) {
             platform.log("SiteDraft", "load failed: ${e.message}")
+            // Dec 2: an older app given a project a newer one saved used to do nothing at all on screen.
+            notify(couldNotOpenMessage(name))
         }
     }
+
+    private fun couldNotOpenMessage(name: String) =
+        "Couldn't open $name. It may have been saved by a newer version of Site Draft: update the app."
 
     /**
      * Composes the sheet for [settings]: which elements, where they sit on the paper and at what
@@ -4502,6 +4591,21 @@ sealed class DrawingEvent {
     /** Closes the room electrical card. */
     @Serializable
     data object CloseRoomElectrical : DrawingEvent()
+    /** Opens the electrical card of the room at [x], [y] (world px). */
+    @Serializable
+    data class OpenRoomElectrical(val x: Float, val y: Float) : DrawingEvent()
+    /**
+     * The Light layout tool (Dec 1): [spec]'s lights over the room at [x], [y] (world px), or with [x2], [y2] over the box
+     * between the two corners; grouped to move together, switched at the room's door at most 6 to a switch.
+     */
+    @Serializable
+    data class LayOutLights(val x: Float, val y: Float, val spec: LightSpec = LightSpec(), val x2: Float? = null, val y2: Float? = null) : DrawingEvent()
+    /** Opens the Light layout card with [spec]. */
+    @Serializable
+    data class OpenLightLayout(val spec: LightSpec = LightSpec()) : DrawingEvent()
+    /** Closes the Light layout card. */
+    @Serializable
+    data object CloseLightLayout : DrawingEvent()
     /** Names the room around ([x], [y]) (world px): the name goes on its label, over its size (RoomNames, Nov 28). */
     @Serializable
     data class NameRoom(val x: Float, val y: Float, val name: String) : DrawingEvent()
@@ -4543,6 +4647,12 @@ sealed class DrawingEvent {
      */
     @Serializable
     data class AddRoomElevations(val point: Offset, val walls: List<String> = emptyList()) : DrawingEvent()
+    /**
+     * A sheet for the room around [point] (world px, Nov 28): its plan cropped to the room at 1/2" and its elevations
+     * (made first when it has none), titled by the room's name, laid out by the sheet rules.
+     */
+    @Serializable
+    data class AddRoomSheet(val point: Offset) : DrawingEvent()
     /** Art from a picture, hung on the wall face elevation [elevationId] shows, centred on it at 60" (WallDecor, Nov 25). */
     @Serializable
     data class AddWallArt(val elevationId: String, val bitmap: ImageBitmap, val name: String = "") : DrawingEvent()

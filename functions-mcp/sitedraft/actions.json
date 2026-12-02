@@ -95,6 +95,16 @@
             ]
         },
         {
+            "action": "AddRoomSheet",
+            "about": "A sheet for the room around [point] (world px, Nov 28): its plan cropped to the room at 1/2\" and its elevations (made first when it has none), titled by the room's name, laid out by the sheet rules.",
+            "args": [
+                {
+                    "name": "point",
+                    "type": "point \"x,y\" (world px)"
+                }
+            ]
+        },
+        {
             "action": "AddSheetNotesLayer",
             "about": "A notes layer that only viewport [viewId] on sheet [sheetId] shows, made the drawing layer.",
             "args": [
@@ -216,6 +226,10 @@
         },
         {
             "action": "Clear",
+            "args": []
+        },
+        {
+            "action": "CloseLightLayout",
             "args": []
         },
         {
@@ -345,6 +359,74 @@
             "args": []
         },
         {
+            "action": "LayOutLights",
+            "about": "The Light layout tool (Dec 1): [spec]'s lights over the room at [x], [y] (world px), or with [x2], [y2] over the box between the two corners; grouped to move together, switched at the room's door at most 6 to a switch.",
+            "args": [
+                {
+                    "name": "x",
+                    "type": "number"
+                },
+                {
+                    "name": "y",
+                    "type": "number"
+                },
+                {
+                    "name": "spec",
+                    "type": {
+                        "object": "LightSpec",
+                        "fields": [
+                            {
+                                "name": "pattern",
+                                "type": "text",
+                                "optional": true
+                            },
+                            {
+                                "name": "count",
+                                "type": "whole number",
+                                "optional": true
+                            },
+                            {
+                                "name": "spacingIn",
+                                "type": "number",
+                                "optional": true
+                            },
+                            {
+                                "name": "rows",
+                                "type": "whole number",
+                                "optional": true
+                            },
+                            {
+                                "name": "cols",
+                                "type": "whole number",
+                                "optional": true
+                            },
+                            {
+                                "name": "fixture",
+                                "type": "text",
+                                "optional": true
+                            },
+                            {
+                                "name": "perSwitch",
+                                "type": "whole number",
+                                "optional": true
+                            }
+                        ]
+                    },
+                    "optional": true
+                },
+                {
+                    "name": "x2",
+                    "type": "number or null",
+                    "optional": true
+                },
+                {
+                    "name": "y2",
+                    "type": "number or null",
+                    "optional": true
+                }
+            ]
+        },
+        {
             "action": "LoadProject",
             "args": []
         },
@@ -438,6 +520,70 @@
                     "name": "direction",
                     "type": "whole number",
                     "optional": true
+                }
+            ]
+        },
+        {
+            "action": "OpenLightLayout",
+            "about": "Opens the Light layout card with [spec].",
+            "args": [
+                {
+                    "name": "spec",
+                    "type": {
+                        "object": "LightSpec",
+                        "fields": [
+                            {
+                                "name": "pattern",
+                                "type": "text",
+                                "optional": true
+                            },
+                            {
+                                "name": "count",
+                                "type": "whole number",
+                                "optional": true
+                            },
+                            {
+                                "name": "spacingIn",
+                                "type": "number",
+                                "optional": true
+                            },
+                            {
+                                "name": "rows",
+                                "type": "whole number",
+                                "optional": true
+                            },
+                            {
+                                "name": "cols",
+                                "type": "whole number",
+                                "optional": true
+                            },
+                            {
+                                "name": "fixture",
+                                "type": "text",
+                                "optional": true
+                            },
+                            {
+                                "name": "perSwitch",
+                                "type": "whole number",
+                                "optional": true
+                            }
+                        ]
+                    },
+                    "optional": true
+                }
+            ]
+        },
+        {
+            "action": "OpenRoomElectrical",
+            "about": "Opens the electrical card of the room at [x], [y] (world px).",
+            "args": [
+                {
+                    "name": "x",
+                    "type": "number"
+                },
+                {
+                    "name": "y",
+                    "type": "number"
                 }
             ]
         },
@@ -805,6 +951,11 @@
                                 "optional": true
                             },
                             {
+                                "name": "joistSpecies",
+                                "type": "text",
+                                "optional": true
+                            },
+                            {
                                 "name": "sillIn",
                                 "type": "number",
                                 "optional": true
@@ -888,6 +1039,11 @@
                                         "PERFORATED"
                                     ]
                                 },
+                                "optional": true
+                            },
+                            {
+                                "name": "formADrainIn",
+                                "type": "number or null",
                                 "optional": true
                             },
                             {
@@ -1072,6 +1228,11 @@
                                         },
                                         {
                                             "name": "addOnOcIn",
+                                            "type": "number",
+                                            "optional": true
+                                        },
+                                        {
+                                            "name": "friezeIn",
                                             "type": "number",
                                             "optional": true
                                         },
@@ -1532,6 +1693,36 @@
                                 "name": "tvPlug",
                                 "type": "true/false",
                                 "optional": true
+                            },
+                            {
+                                "name": "pattern",
+                                "type": "text",
+                                "optional": true
+                            },
+                            {
+                                "name": "rows",
+                                "type": "whole number",
+                                "optional": true
+                            },
+                            {
+                                "name": "cols",
+                                "type": "whole number",
+                                "optional": true
+                            },
+                            {
+                                "name": "spacingIn",
+                                "type": "number",
+                                "optional": true
+                            },
+                            {
+                                "name": "perSwitch",
+                                "type": "whole number",
+                                "optional": true
+                            },
+                            {
+                                "name": "underCab",
+                                "type": "whole number",
+                                "optional": true
                             }
                         ]
                     }
@@ -1969,6 +2160,64 @@
                                 ]
                             },
                             {
+                                "type": "com.example.sitedraft.ui.canvas.Placement.LightLayout",
+                                "fields": [
+                                    {
+                                        "name": "spec",
+                                        "type": {
+                                            "object": "LightSpec",
+                                            "fields": [
+                                                {
+                                                    "name": "pattern",
+                                                    "type": "text",
+                                                    "optional": true
+                                                },
+                                                {
+                                                    "name": "count",
+                                                    "type": "whole number",
+                                                    "optional": true
+                                                },
+                                                {
+                                                    "name": "spacingIn",
+                                                    "type": "number",
+                                                    "optional": true
+                                                },
+                                                {
+                                                    "name": "rows",
+                                                    "type": "whole number",
+                                                    "optional": true
+                                                },
+                                                {
+                                                    "name": "cols",
+                                                    "type": "whole number",
+                                                    "optional": true
+                                                },
+                                                {
+                                                    "name": "fixture",
+                                                    "type": "text",
+                                                    "optional": true
+                                                },
+                                                {
+                                                    "name": "perSwitch",
+                                                    "type": "whole number",
+                                                    "optional": true
+                                                }
+                                            ]
+                                        }
+                                    },
+                                    {
+                                        "name": "area",
+                                        "type": "true/false",
+                                        "optional": true
+                                    },
+                                    {
+                                        "name": "first",
+                                        "type": "point \"x,y\" (world px) or null",
+                                        "optional": true
+                                    }
+                                ]
+                            },
+                            {
                                 "type": "com.example.sitedraft.ui.canvas.Placement.Plan",
                                 "fields": [
                                     {
@@ -2031,6 +2280,16 @@
                                     {
                                         "name": "name",
                                         "type": "text",
+                                        "optional": true
+                                    }
+                                ]
+                            },
+                            {
+                                "type": "com.example.sitedraft.ui.canvas.Placement.RoomSheet",
+                                "fields": [
+                                    {
+                                        "name": "withElevations",
+                                        "type": "true/false",
                                         "optional": true
                                     }
                                 ]

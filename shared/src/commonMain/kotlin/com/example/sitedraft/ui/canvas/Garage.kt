@@ -128,7 +128,7 @@ object Garages {
         val doorAlongX = prop(g, DOOR_SIDE) <= 1
         val ridgeAlongX = ridgeAlongX(g, state)
         val acrossIn = (if (doorAlongX) r.height else r.width) / inch
-        val ov = s.roof?.overhangIn ?: 12f
+        val ov = Building.eaveFromFramingIn(s, s.roof?.overhangIn ?: 12f)
         val tribFt = if (doorAlongX == ridgeAlongX) (acrossIn / 2f + ov) / 12f else 2f
         val wDl = ROOF_DEAD_PSF * tribFt + WALL_PLF
         val wLl = s.structure.roofSnowPsf * tribFt
@@ -329,8 +329,8 @@ object Garages {
         val hr = s.roof
         val isWing = Wings.isWing(g)
         val pitch = (if (isWing) Wings.pitchOf(g, s) else (hr?.pitch ?: 6f)) / 12f
-        val ov = (hr?.overhangIn ?: 12f) * k
-        val rake = (hr?.rakeIn ?: 12f) * k
+        val ov = Building.eaveFromFramingIn(s, hr?.overhangIn ?: 12f) * k
+        val rake = Building.eaveFromFramingIn(s, hr?.rakeIn ?: 12f) * k
         val heel = hr?.heelIn ?: 4f
         val atWall = (if (isWing) Wings.plateIn(g, s) else plateIn(s)) + heel
         val eaveZ = atWall - ov / k * pitch
@@ -390,7 +390,7 @@ object Garages {
         val r2 = if (hip && !houseAtA2) a2 + ov - (half + ov) else e2
         s3(r1, cm, ridgeZ, maxOf(r1, r2), cm, ridgeZ, RoofPlan.Kind.RIDGE)
         // Eaves down both sides, along the ridge: into a house roof they stop where they meet it.
-        val houseRoof = if (houseEaveFaces && hr != null) Triple(atWall, hr.pitch / 12f, hr.overhangIn) else null
+        val houseRoof = if (houseEaveFaces && hr != null) Triple(atWall, hr.pitch / 12f, Building.eaveFromFramingIn(s, hr.overhangIn)) else null
         val veIn = houseRoof?.let { Porches.meetV(it, eaveZ, 0f, 0f) * k } ?: 0f
         val ee1 = if (houseAtA1 && houseRoof != null) e1 + veIn else e1
         val ee2 = if (houseAtA2 && houseRoof != null) e2 - veIn else e2
@@ -404,7 +404,7 @@ object Garages {
             if (atHouse && houseEaveFaces && hr != null) {
                 // Into the house's eave side: the ridge runs on until it meets the house roof, valleys from the eaves.
                 val into = if (end == e2) 1f else -1f
-                val house = Triple(atWall, hr.pitch / 12f, hr.overhangIn)
+                val house = Triple(atWall, hr.pitch / 12f, Building.eaveFromFramingIn(s, hr.overhangIn))
                 val vr = Porches.meetV(house, ridgeZ, 0f, 0f) * k
                 val ve = Porches.meetV(house, eaveZ, 0f, 0f) * k
                 val ridgeIn = end - into * vr
@@ -528,7 +528,7 @@ object Garages {
         }
         // Walls up to the soffit (they don't show above the fascia), the block course, siding broken at the doors.
         val hr0 = s.roof
-        val soffit = plate + (hr0?.heelIn ?: 4f) - (hr0?.overhangIn ?: 12f) * (hr0?.pitch ?: 6f) / 12f - 6f
+        val soffit = plate + (hr0?.heelIn ?: 4f) - Building.eaveFromFramingIn(s, hr0?.overhangIn ?: 12f) * (hr0?.pitch ?: 6f) / 12f - 6f
         val wallTop = minOf(plate, soffit)
         rect(xa, slab, xb, wallTop, ExteriorElevation.Pen.HEAVY)
         fun across(e: Float, p: ExteriorElevation.Pen) {

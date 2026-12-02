@@ -197,7 +197,8 @@ function readDrawing(state) {
   });
   const elevations = (state.elements || []).filter((e) => M.kind(e) === "ElevationView").map((v) => ({
     id: v.id, wallId: v.spec && v.spec.wallId, looking: ({ BELOW: "north", ABOVE: "south", RIGHT: "west", LEFT: "east" })[v.spec && v.spec.side] || null,
-    wallHeightIn: (v.spec && v.spec.wallHeightIn) ?? 96, islandFace: v.spec && v.spec.islandFace >= 0 ? ["front", "back", "left end", "right end"][v.spec.islandFace] : undefined }));
+    wallHeightIn: (v.spec && v.spec.wallHeightIn) ?? 96, islandFace: v.spec && v.spec.islandFace >= 0 ? ["front", "back", "left end", "right end"][v.spec.islandFace] : undefined,
+    framing: v.spec && v.spec.framing ? true : undefined, room: (v.spec && v.spec.roomName) || undefined }));
   const exterior = syms.filter((x) => x.category === "Exterior" && x.symbolName === "Exterior Elevation")
     .map((x) => ["south", "north", "east", "west"][Number((x.properties || {}).face || 0)] || "south");
   const roofBuilt = syms.some((x) => x.category === "Roof" && x.symbolName === "Roof");
@@ -821,18 +822,60 @@ function frontProps(a, cat) {
   return p;
 }
 
+/**
+ * Shower settings from words (app: Shower.kt keys and codes). Unset ones stay at the shower type's defaults, which the app
+ * fills in when it reads the drawing. Sides are as you face the shower from the open (glass) side.
+ */
+const SH_GLASS = { "door + panel": 0, "door and panel": 0, "door+panel": 0, door: 1, "door only": 1, sliding: 2, panel: 3, "fixed panel": 3, "panel + opening": 3, curtain: 4 };
+const SH_WALL = { back: 0, left: 1, right: 2 };
+const SH_PART_WALL = { back: 0, left: 1, right: 2, none: 3 };
+const SH_TILE = { stacked: 0, grid: 0, straight: 0, subway: 1, brick: 1, "running bond": 1, offset: 1, herringbone: 2, hexagon: 3, hex: 3 };
+function showerProps(sh) {
+  if (!sh) return {};
+  const p = {};
+  const word = (v, table, what) => {
+    if (v === undefined || v === null) return undefined;
+    const x = table[String(v).toLowerCase().trim()];
+    if (x === undefined) fail(`shower.${what}: "${v}" - use ${Object.keys(table).join(", ")}.`);
+    return x;
+  };
+  const set = (key, v) => { if (v !== undefined) p[key] = v; };
+  const inches = (v, what) => (v === undefined || v === null ? undefined : len(v, `shower.${what}`));
+  set("shGlass", word(sh.glass, SH_GLASS, "glass"));
+  set("shDoorSide", word(sh.door_side, { left: 0, right: 1 }, "door_side"));
+  set("shHingeOn", word(sh.hinge, { wall: 0, panel: 1 }, "hinge"));
+  set("shDoorW", inches(sh.door_width, "door_width"));
+  set("shCurbH", inches(sh.curb_height, "curb_height"));
+  set("shGlassH", inches(sh.glass_height, "glass_height"));
+  set("shValveWall", word(sh.valve_wall, SH_WALL, "valve_wall"));
+  set("shValveH", inches(sh.valve_height, "valve_height"));
+  set("shHeadH", inches(sh.head_height, "head_height"));
+  set("shDrain", word(sh.drain, { center: 0, centre: 0, linear: 1 }, "drain"));
+  set("shTilePat", word(sh.tile, SH_TILE, "tile"));
+  if (sh.tile_size !== undefined) {
+    const m = String(sh.tile_size).match(/^\s*([\d.]+)\s*[x×]\s*([\d.]+)\s*$/i);
+    if (!m) fail(`shower.tile_size: "${sh.tile_size}" - give it as height x length in inches, e.g. 3x6.`);
+    p.shTileIn = Number(m[1]); p.shTileLen = Number(m[2]);
+  }
+  set("shTileH", inches(sh.tile_up, "tile_up"));
+  set("shNicheWall", word(sh.niche, SH_PART_WALL, "niche"));
+  set("shBenchWall", word(sh.bench, SH_PART_WALL, "bench"));
+  for (const [k, v] of Object.entries(p)) if (!(v >= 0)) fail(`shower: ${k} can't be negative.`);
+  return p;
+}
+
 function placeSymbol(state, a) {
   const inch = M.pxPerInch(state);
   const name = a.name;
   const cat = M.categoryOf(name);
   if (!cat) fail(`"${name}" is not in the catalog. Use list_catalog.`);
   if (cat === "Stairs") fail("Use place_stairs for stairs: it sizes them to the building.");
-  if (cat === "Showers") fail("Showers need their own settings; place them in the app for now.");
+  if (a.shower && cat !== "Showers") fail("shower settings are for the Showers library.");
   const fp = M.footprints[name] || [24, 24];
   const w = (a.width ? len(a.width, "width") : fp[0]) * inch, d = (a.depth ? len(a.depth, "depth") : fp[1]) * inch;
   const c = { x: len(a.x, "x") * inch, y: len(a.y, "y") * inch };
   // The size it really is (a closet rod stretched to 70 1/2"), as the app's Properties keep it.
-  const properties = { widthInches: r2(w / inch), depthInches: r2(d / inch), ...frontProps(a, cat) };
+  const properties = { widthInches: r2(w / inch), depthInches: r2(d / inch), ...frontProps(a, cat), ...showerProps(a.shower) };
   const sym = M.makeSymbol({ name, category: cat, center: c, widthPx: w, depthPx: d, rotation: Number(a.rotation || 0), color: ink(state), properties });
   const out = { ...state, elements: [...(state.elements || []), sym] };
   const on = wallOf(sym, out, inch);
@@ -890,6 +933,11 @@ function editElement(state, a) {
   }
   const fp = M.kind(e) === "Symbol" ? frontProps(a, e.category) : {};
   if (Object.keys(fp).length) { e.properties = { ...(e.properties || {}), ...fp }; changed.push("front/style/hardware"); }
+  if (a.shower) {
+    if (M.kind(e) !== "Symbol" || e.category !== "Showers") fail("shower settings are for showers from the Showers library.");
+    e.properties = { ...(e.properties || {}), ...showerProps(a.shower) };
+    changed.push("shower");
+  }
   if (a.status !== undefined) {
     if (M.kind(e) !== "Symbol" || e.category !== G.WALLS) fail("Only walls have a remodel status.");
     e.properties = { ...(e.properties || {}), [REMODEL_KEY]: statusCode(a.status, "status") };
@@ -998,6 +1046,11 @@ function addElevation(state, a) {
   if (a.crown !== undefined) spec.crownIn = len(a.crown, "crown");
   if (a.base_molding !== undefined) spec.baseIn = len(a.base_molding, "base_molding");
   if (a.casing === true) spec.trimOn = true;
+  // A framing elevation (WallFraming, Nov 24): plates, studs on the house layout, jacks, kings, headers, cripples (Nov 28: connector).
+  if (a.framing === true) {
+    if (island) fail("Framing elevations are of walls, not islands.");
+    spec.framing = true;
+  }
   if (a.backsplash) {
     spec.tileFromIn = len(a.backsplash.from ?? 36, "backsplash.from");
     spec.tileToIn = len(a.backsplash.to ?? 54, "backsplash.to");

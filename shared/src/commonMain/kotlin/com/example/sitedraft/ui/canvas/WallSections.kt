@@ -39,8 +39,11 @@ object WallSections {
     fun house(state: CanvasState): DetailKit.Geometry {
         val s = state.building
         val wallH = s.plateHeightIn
+        // A brick skirt's top (Nov 28), above the subfloor: the wainscot height over the top of the foundation.
+        val foundTop = -s.subfloorIn - s.joistDepthIn - s.sillIn
+        val skirtTop = if (BrickVeneer.wainscot(s)) foundTop + BrickVeneer.wainscotTopAboveFoundation(s) else null
         // The eave and the wall above the floor, the plate's top at wallH.
-        val top = shifted(OverhangDetail.geometry(state, wallShownIn = wallH, breakLine = false), -wallH)
+        val top = shifted(OverhangDetail.geometry(state, wallShownIn = wallH, breakLine = false, skirtTopIn = skirtTop?.let { it - wallH }), -wallH)
         val parts = mutableListOf<Shower.Part>()
         val notes = mutableListOf<DetailKit.Note>()
         fun pt(x: Float, e: Float) = Offset(x, -e)
@@ -68,13 +71,34 @@ object WallSections {
         note("TREATED ${WallSection.wallLabel(state)} SILL ON SILL SEAL", stud, wTop + 0.75f, false)
         val fw = s.foundationWall.thicknessIn
         val fBot = wTop - 16f
-        line(0f, fBot, 0f, wTop, Shower.Ink.LINE); line(fw, fBot, fw, wTop, Shower.Ink.LINE); line(0f, wTop, fw, wTop, Shower.Ink.LINE)
+        // Brick (Nov 28): the foundation steps out a 4" ledge at grade, 8" below its top, and the brick sits on it.
+        val brick = BrickVeneer.any(s)
+        val L = if (brick) Building.BRICK_LEDGE_IN else 0f
+        val grade = wTop - 8f
+        if (L > 0f) {
+            line(-L, fBot, -L, grade, Shower.Ink.LINE); line(-L, grade, 0f, grade, Shower.Ink.LINE); line(0f, grade, 0f, wTop, Shower.Ink.LINE)
+            note("4\" BRICK LEDGE AT GRADE, PARGED", -L, grade - 1f, true)
+            line(-L - 12f, grade, BrickVeneer.outerX(s) - 0.75f, grade, Shower.Ink.LINE)
+            note("GRADE", -L - 12f, grade, true)
+        } else line(0f, fBot, 0f, wTop, Shower.Ink.LINE)
+        line(fw, fBot, fw, wTop, Shower.Ink.LINE); line(0f, wTop, fw, wTop, Shower.Ink.LINE)
         note(s.foundationWall.callout + " FOUNDATION WALL (SEE TYPICAL WALL SECTION)", fw, wTop - 8f, false)
         val bm = fw / 2f
-        parts.add(Shower.Part.Poly(listOf(pt(-3f, fBot), pt(bm - 1.5f, fBot), pt(bm - 0.5f, fBot + 1.5f), pt(bm + 0.5f, fBot - 1.5f), pt(bm + 1.5f, fBot), pt(fw + 3f, fBot)), false, Shower.Ink.THIN))
-        // Sheathing and siding carried down over the rim to the sill.
+        parts.add(Shower.Part.Poly(listOf(pt(-3f - L, fBot), pt(bm - 1.5f, fBot), pt(bm - 0.5f, fBot + 1.5f), pt(bm + 0.5f, fBot - 1.5f), pt(bm + 1.5f, fBot), pt(fw + 3f, fBot)), false, Shower.Ink.THIN))
+        // Sheathing carried down over the rim to the sill; siding over it, or the brick from the ledge.
         rect(-SHEATHING_IN, wTop - 0.5f, 0f, 0f, Shower.Ink.THIN)
-        rect(-(SHEATHING_IN + SIDING_IN), wTop - 1f, -SHEATHING_IN, 0f, Shower.Ink.THIN)
+        if (brick) {
+            val pen = object : BrickVeneer.Pen {
+                override fun box(x1: Float, e1: Float, x2: Float, e2: Float, ink: Shower.Ink) { rect(x1, e1, x2, e2, ink) }
+                override fun seg(x1: Float, e1: Float, x2: Float, e2: Float, ink: Shower.Ink) { line(x1, e1, x2, e2, ink) }
+                override fun path(points: List<Pair<Float, Float>>, ink: Shower.Ink) { parts.add(Shower.Part.Poly(points.map { pt(it.first, it.second) }, false, ink)) }
+                override fun label(text: String, x: Float, e: Float) { note(text, x, e, true) }
+            }
+            // Up to the subfloor here; the wall above (brick or skirt) is drawn with the eave.
+            val upTo = minOf(0f, skirtTop ?: 0f)
+            val end = BrickVeneer.draw(s, grade, upTo, ledgeAtBottom = true, sillOnTop = skirtTop != null && skirtTop <= 0f, pen = pen, labels = skirtTop != null && skirtTop <= 0f)
+            if (end < 0f) rect(-(SHEATHING_IN + SIDING_IN), end, -SHEATHING_IN, 0f, Shower.Ink.THIN)
+        } else rect(-(SHEATHING_IN + SIDING_IN), wTop - 1f, -SHEATHING_IN, 0f, Shower.Ink.THIN)
         // Floor-to-plate height, as built.
         parts.add(Shower.Part.Label("${Building.elevationText(wallH)} SUBFLOOR TO TOP OF PLATE", pt(stud + 14f, wallH / 2f), 0.9f, Shower.Ink.LINE))
         val lower = DetailKit.Geometry(parts, notes, Rect(top.extent.left, -1.5f, top.extent.right, -(fBot - 6f)), top.leftColX, top.rightColX)

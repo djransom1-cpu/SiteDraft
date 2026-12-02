@@ -615,6 +615,14 @@ fun PropertiesPanel(
                         // An appliance or plumbing fixture: its mark and what's typed for its schedule (Nov 26).
                         if (ItemSchedules.kindOf(selectedElement) != null) ItemSpecFields(selectedElement, state, onEvent)
                         // A mirror's size, height and frame (Nov 28). Width is the plan symbol's width.
+                        // A towel bar, ring, robe hook or paper holder (Dec 1): its height to the middle.
+                        if (com.example.sitedraft.ui.canvas.BathAccessories.isAccessory(selectedElement.symbolName)) {
+                            val acc = com.example.sitedraft.ui.canvas.BathAccessories
+                            EditableProperty("Height to the middle (in)", formatInches(acc.heightIn(selectedElement))) {
+                                onEvent(DrawingEvent.UpdateElementProperty(selectedElement.id, acc.PROP_HEIGHT_IN, it))
+                            }
+                            Text("Shows on this wall's elevations at that height.", style = MaterialTheme.typography.bodySmall)
+                        }
                         if (Mirrors.isMirror(selectedElement.symbolName)) {
                             Text("Mirror", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
                             val wUnits = selectedElement.size.width / state.scale.ratio
@@ -1549,6 +1557,8 @@ private fun FeetInchesProperty(label: String, valueInFeet: Float, onUpdate: (Flo
     var feetText by remember(valueInFeet) { mutableStateOf(initialFeet.toString()) }
     var inchesText by remember(valueInFeet) { mutableStateOf(formatInches(initialInches)) }
     val inchesValid = inchesText.isBlank() || parseInches(inchesText) != null
+    // The feet box takes 10, 10', 10 ft or 10'6" (Nov 28, Dan: "10'" used to read as nothing and shrank the guard).
+    val feetValid = feetText.isBlank() || parseFeet(feetText) != null
 
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         Text(text = label, style = MaterialTheme.typography.labelLarge)
@@ -1562,6 +1572,7 @@ private fun FeetInchesProperty(label: String, valueInFeet: Float, onUpdate: (Flo
                 onValueChange = { feetText = it },
                 modifier = Modifier.weight(1f),
                 label = { Text("Ft") },
+                isError = !feetValid,
                 singleLine = true
             )
             OutlinedTextField(
@@ -1573,8 +1584,8 @@ private fun FeetInchesProperty(label: String, valueInFeet: Float, onUpdate: (Flo
                 isError = !inchesValid,
                 singleLine = true
             )
-            TextButton(onClick = {
-                val f = feetText.toFloatOrNull() ?: 0f
+            TextButton(enabled = feetValid && inchesValid, onClick = {
+                val f = if (feetText.isBlank()) 0f else parseFeet(feetText) ?: return@TextButton
                 val i = parseInches(inchesText) ?: 0f
                 onUpdate(f + (i / 12f))
             }) {

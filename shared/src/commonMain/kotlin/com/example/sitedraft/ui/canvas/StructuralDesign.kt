@@ -208,13 +208,35 @@ object StructuralDesign {
     private fun pct(r: Double) = "${(r * 100).toInt()}%"
     private fun plateText(t: Double) = when (t) { 0.375 -> "3/8"; 0.5 -> "1/2"; 0.75 -> "3/4"; else -> f2(t) }
 
+    /**
+     * The joists against the code's span table (2015 IRC R502.3.1(2), 40 psf live, 16" o.c.): what the size and species
+     * allow at the job's dead load, and the size to go to when it's short (Dan: Doug fir 2x10 to about 15', else 2x12).
+     */
+    fun joistCheck(state: CanvasState, d: Design): String {
+        val b = state.building
+        // The table is the clear span between supports (Dan, Nov 28): the bay less the foundation wall at an end and
+        // half the beam's flange at a beam (his rule: half the depth, less the wall and half the beam width).
+        val wall = b.foundationWall.thicknessIn
+        val bf = (d.beams.firstOrNull()?.shape?.bf ?: 0.0).toFloat()
+        val bay = d.joistSpanFt * 12f
+        val clearIn = if (d.beams.isEmpty()) bay - 2f * wall else maxOf(bay - wall - bf / 2f, if (d.beams.size > 1) bay - bf else 0f)
+        val size = Structure.joistSizes.minByOrNull { kotlin.math.abs(it.second - b.joistDepthIn) }?.first ?: return ""
+        val dead = b.structure.deadLoadPsf
+        val max = JoistSpans.maxSpanIn(b.joistSpecies, size, 16f, dead) ?: return if (size.startsWith("TJI")) "; engineered joists: by the maker's span tables" else ""
+        val span = clearIn
+        val what = "clear span ${Building.elevationText(span)}; $size ${b.joistSpecies} @ 16\" o.c., ${dead.toInt()} psf dead: ${Building.elevationText(max)} max (2015 IRC R502.3.1(2))"
+        if (span <= max + 0.01f) return "; $what, OK"
+        val up = JoistSpans.smallestFor(b.joistSpecies, span, 16f, dead)
+        return "; $what - TOO SHORT: " + (up?.let { "use $it (${Building.elevationText(JoistSpans.maxSpanIn(b.joistSpecies, it, 16f, dead)!!)})" } ?: "add a beam line or engineered joists")
+    }
+
     /** The calc summary's rows (for the S-sheet table): label, then the line an engineer checks. */
     fun rows(state: CanvasState): List<Pair<String, String>> {
         val d = design(state) ?: return listOf("Structure" to "Draw the first-floor exterior walls (basement or crawl space) to size the beam.")
         val sp = d.specs
         val out = mutableListOf<Pair<String, String>>()
         out += "Floor loads" to "${sp.liveLoadPsf.toInt()} psf live, ${sp.deadLoadPsf.toInt()} psf dead per floor; soil ${sp.soilBearingPsf.toInt()} psf allowable"
-        out += "Joists" to "span ${ft(d.joistSpanFt.toDouble())} (limit ${sp.maxJoistSpanFt.toInt()}'-0\")"
+        out += "Joists" to "span ${ft(d.joistSpanFt.toDouble())} (limit ${sp.maxJoistSpanFt.toInt()}'-0\")" + joistCheck(state, d)
         if (d.beams.isEmpty()) { out += "Beam" to "none: the joists clear-span between the foundation walls"; return out }
         val b = d.beams.first()
         val count = if (d.beams.size == 1) "1 beam (center)" else "${d.beams.size} beams"
@@ -240,6 +262,21 @@ object StructuralDesign {
         out += "Pad footings" to (if (b.posts.map { it.padIn }.distinct().size > 1)
             b.posts.joinToString("; ") { "${it.padIn.toInt()}\"x${it.padIn.toInt()}\"x${it.padThickIn.toInt()}\" (${f2(it.loadKips)} k, ${it.padBearingPsf.toInt()} psf)" }
         else "${b.padIn.toInt()}\" x ${b.padIn.toInt()}\" x ${b.padThickIn.toInt()}\": ${b.padBearingPsf.toInt()} psf on the soil") + " (${sp.soilBearingPsf.toInt()} psf allowed)"
+        FormADrain.parts(state)?.let { p ->
+            out += "Drain tile" to "${FormADrain.label(state.building)}, both sides of the footing: ${p.feet.toInt()} ft, " +
+                "${p.lineals} lineals (12'), ${p.corners} corners, ${p.couplings} couplings, ${p.outlets} drain outlets (near each corner and every 20')" +
+                (if (p.spreaders > 0) "; ${p.spreaders} rebar spreaders (every 4' and each corner both ways)" else "")
+        }
+        val rebarCount: Pair<Int, Float> = FootingRebar.count(state)
+        if (rebarCount.first > 0) {
+            val n = rebarCount.first; val ft = rebarCount.second
+            val b = state.building
+            out += "Footing rebar" to "#${b.rebarSize}, ${b.footingBarsTop} top" + (if (b.footingBarsBottom > 0) " + ${b.footingBarsBottom} bottom" else "") +
+                ", continuous: ${ft.toInt()} ft of bar, $n sticks (20'), lapped ${formatInches(FootingRebar.lapIn(b.rebarSize))}\" (40 bar diameters) where tied"
+        }
+        TopBarSupports.count(state).second.takeIf { it > 0 }?.let { n ->
+            out += "Top bars" to "on rebar chairs (or brick): $n, one under each top bar every 4' and at each corner both ways"
+        }
         out += "Method" to "AISC 360-16 (Dan's Structural Engineering Suite steel engine). Starting sizes from the drawing; have an engineer check where a seal is required."
         return out
     }

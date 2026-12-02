@@ -93,7 +93,7 @@ object RoofAreas {
                 val m = (p + q) / 2f
                 if (!inside(poly, m.x + nn.x * 0.5f, m.y + nn.y * 0.5f)) nn = -nn
                 inward[i] = nn
-                ovs[i] = when (edges[i]) { RoofEdge.EAVE -> a.overhangIn ?: r.overhangIn; RoofEdge.GABLE -> a.rakeIn ?: r.rakeIn; RoofEdge.OPEN -> 0f }
+                ovs[i] = when (edges[i]) { RoofEdge.EAVE -> Building.eaveFromFramingIn(state.building, a.overhangIn ?: r.overhangIn); RoofEdge.GABLE -> Building.eaveFromFramingIn(state.building, a.rakeIn ?: r.rakeIn); RoofEdge.OPEN -> 0f }
                 if (edges[i] == RoofEdge.EAVE)
                     planes += Surf(base - (p.x * nn.x + p.y * nn.y) * slope, nn.x * slope, nn.y * slope, nn.x, nn.y, i)
             }
@@ -309,7 +309,7 @@ object RoofAreas {
                 val wl = (w2 - w1).getDistance()
                 val wd = (w2 - w1) / wl
                 val nIn = a.inward[i]
-                val ov = a.src.overhangIn ?: r.overhangIn
+                val ov = Building.eaveFromFramingIn(state.building, a.src.overhangIn ?: r.overhangIn)
                 val marks = buildList { var t = 0f; while (t < wl - 1f) { add(t); t += oc }; add(wl) }
                 for (t in marks) {
                     val start = w1 + wd * t - nIn * ov

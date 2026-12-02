@@ -17,6 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -276,6 +277,11 @@ fun FloorPlanPanel(
                 enabled = roomWalls.isNotEmpty(),
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Elevations of a room (then tap inside it)") }
+            // Area sheets (Nov 28): one sheet for a room - its plan cropped to it and its elevations.
+            OutlinedButton(
+                onClick = { onEvent(DrawingEvent.StartPlacement(Placement.RoomSheet())) },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Sheet for a room (then tap inside it)") }
             Text(
                 "Each ticked wall gets its own elevation, cut to that room: its ends at the room's corners. They go in a row above the plan. Any elevation can also show just a length of its wall (Properties: Show from / to).",
                 style = MaterialTheme.typography.bodySmall

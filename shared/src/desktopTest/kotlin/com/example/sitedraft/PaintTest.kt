@@ -56,6 +56,17 @@ class PaintTest {
     }
 
     @Test
+    fun `a tile backsplash goes on over the paint, not under it`() {
+        // Dan, Dec 1 (Practice Run 1): the kitchen wall's paint covered its backsplash.
+        val paint = WallDecorations.newPaint("w", ViewerSide.BELOW, 0xD1C7B8, "SW 7036", "Accessible Beige")
+        val state = CanvasState(elements = listOf(wall), wallDecor = listOf(paint))
+        val parts = Elevation.build(wall, spec.copy(tileFromIn = 36f, tileToIn = 54f), Offset(0f, 2000f), state).filterIsInstance<DrawingElement.Rectangle>()
+        val paintAt = parts.indexOfFirst { it.fill.pattern == FillPattern.SOLID && it.fill.color == Color(0xFFD1C7B8) }
+        val tileAt = parts.indexOfFirst { it.fill.pattern != FillPattern.SOLID && it.fill.pattern != FillPattern.NONE && it.size.height > 17f * inch && it.size.height < 19f * inch }
+        assertTrue("paint $paintAt, tile $tileAt", paintAt >= 0 && tileAt > paintAt)
+    }
+
+    @Test
     fun `hex codes read with or without the hash`() {
         assertEquals(0xD1C7B8, WallDecorations.parseHex("#D1C7B8"))
         assertEquals(0xD1C7B8, WallDecorations.parseHex("d1c7b8"))

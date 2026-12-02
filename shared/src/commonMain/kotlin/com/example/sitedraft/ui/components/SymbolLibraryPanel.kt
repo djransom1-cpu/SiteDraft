@@ -106,6 +106,8 @@ fun SymbolLibraryPanel(
                 OutlinedButton(onClick = { onEvent(DrawingEvent.StartPlacement(com.example.sitedraft.ui.canvas.Placement.RoomElectrical)) }, modifier = Modifier.weight(1f)) { Text("Room card") }
             }
             Text("Plugs, switches, lights, smoke/CO and bath fans to the job's code. Room card: tap a room to change it.", style = MaterialTheme.typography.bodySmall)
+            // The Light layout tool (Dec 1): cans by count or spacing over a room or an area, grouped to move together.
+            OutlinedButton(onClick = { onEvent(DrawingEvent.OpenLightLayout()) }, modifier = Modifier.fillMaxWidth()) { Text("Light layout") }
             // Electrical and HVAC (Mep, Dan Nov 27): the kind, then its size.
             if (state != null) SizedCategory(com.example.sitedraft.ui.canvas.Mep.ELECTRICAL, Icons.Default.ElectricBolt, com.example.sitedraft.ui.canvas.Mep.electricalGroups, state, onEvent)
             else SymbolCategory(com.example.sitedraft.ui.canvas.Mep.ELECTRICAL, Icons.Default.ElectricBolt, com.example.sitedraft.ui.canvas.Mep.electrical, onEvent)
@@ -127,6 +129,8 @@ fun SymbolLibraryPanel(
             SymbolCategory(PlanSymbols.OUTDOOR, Icons.Default.OutdoorGrill, PlanSymbols.outdoor, onEvent)
             SymbolCategory(PlanSymbols.CLOSET, Icons.Default.Checkroom, PlanSymbols.closet, onEvent)
             SymbolCategory(PlanSymbols.FURNITURE, Icons.Default.Weekend, PlanSymbols.furniture, onEvent)
+            // Bath accessories (Dec 1): towel bars, a ring, a robe hook, a paper holder; on the wall, in the elevations.
+            SymbolCategory("Bath accessories", Icons.Default.Weekend, com.example.sitedraft.ui.canvas.BathAccessories.names, onEvent, category = PlanSymbols.FURNITURE)
             // Doors and windows: the kind, then its size (Dan, Nov 27).
             if (state != null) SizedCategory(PlanSymbols.DOORS_WINDOWS, Icons.Default.DoorFront, PlanSymbols.doorWindowGroups, state, onEvent)
             else SymbolCategory(PlanSymbols.DOORS_WINDOWS, Icons.Default.DoorFront, PlanSymbols.doorsWindows, onEvent)

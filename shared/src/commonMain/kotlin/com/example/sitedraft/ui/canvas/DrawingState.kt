@@ -499,6 +499,9 @@ data class CanvasState(
     @kotlinx.serialization.Transient
     @Serializable(with = OffsetSerializer::class)
     val electricalRoom: Offset? = null,
+    // The Light layout card, open with its choices (ElectricalCode.layOut, Dec 1). Session UI state.
+    @kotlinx.serialization.Transient
+    val lightLayoutCard: LightSpec? = null,
     // The unnamed room whose "Name this room" box is open (RoomNames, Nov 28): its middle. Session UI state.
     @kotlinx.serialization.Transient
     @Serializable(with = OffsetSerializer::class)

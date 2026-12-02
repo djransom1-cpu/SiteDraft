@@ -94,7 +94,8 @@ class ShowerTest {
     fun `door plus panel can hinge off the panel`() {
         // Door at the right end (the default): hinged on the wall it's at the run's far end; off the panel, at its near end.
         val s = shower("Alcove Shower 60x32")
-        val onWall = Shower.runLayout(s, 60f).first { it.kind == Shower.Pane.DOOR }
+        assertEquals("new showers hinge off the panel (Dan, Nov 28)", 1, Shower.code(s, Shower.HINGE_ON))
+        val onWall = Shower.runLayout(s.copy(properties = s.properties + (Shower.HINGE_ON to 0f)), 60f).first { it.kind == Shower.Pane.DOOR }
         assertEquals(false, onWall.hingeAtFrom)
         val onPanel = Shower.runLayout(s.copy(properties = s.properties + (Shower.HINGE_ON to 1f)), 60f).first { it.kind == Shower.Pane.DOOR }
         assertEquals(true, onPanel.hingeAtFrom)

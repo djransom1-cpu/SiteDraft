@@ -147,57 +147,74 @@ object WallSection {
         val slab = s.foundation == FoundationType.SLAB
         val run = BLOCK_IN + RUN_IN
         val wallTop = datum + WALL_SHOWN_IN
+        // Brick (Nov 28): the foundation steps out a 4" ledge below grade for the brick to sit on.
+        val brick = BrickVeneer.any(s)
+        val L = if (brick) Building.BRICK_LEDGE_IN else 0f
+        val pen = object : BrickVeneer.Pen {
+            override fun box(x1: Float, e1: Float, x2: Float, e2: Float, ink: Shower.Ink) { rect(x1, e1, x2, e2, ink) }
+            override fun seg(x1: Float, e1: Float, x2: Float, e2: Float, ink: Shower.Ink) { line(x1, e1, x2, e2, ink) }
+            override fun path(points: List<Pair<Float, Float>>, ink: Shower.Ink) { parts.add(Shower.Part.Poly(points.map { Offset(it.first, y(it.second)) }, false, ink)) }
+            override fun label(text: String, x: Float, e: Float) { note(text, x, e, true) }
+        }
 
         if (!slab) {
             val fTop = Building.footingTopIn(s)
             val fBot = Building.footingBottomIn(s)
             val wTop = Building.foundationTopIn(s)
             val proj = Building.footingProjections(s).first
-            // Footing, centred under the wall unless set (the code rule, Nov 23).
-            rect(-proj, fBot, s.footingWidthIn - proj, fTop)
-            note("${formatInches(s.footingWidthIn)}\" x ${formatInches(s.footingThicknessIn)}\" CONC. FOOTING", s.footingWidthIn - proj - 2f, (fTop + fBot) / 2f, false)
-            // Block wall, a line at every course.
-            rect(0f, fTop, BLOCK_IN, wTop)
+            // Grade outside, 8" below the top of the foundation; a brick ledge starts there (Dan).
+            val grade = wTop - 8f
+            // Footing, centred under the wall unless set (the code rule, Nov 23); wider by the brick ledge, outward.
+            rect(-proj - L, fBot, s.footingWidthIn - proj, fTop)
+            note("${formatInches(s.footingWidthIn + L)}\" x ${formatInches(s.footingThicknessIn)}\" CONC. FOOTING", s.footingWidthIn - proj - 2f, (fTop + fBot) / 2f, false)
+            // Block wall, a line at every course; with brick, the ledge below grade.
+            if (L > 0f) {
+                parts.add(Shower.Part.Poly(listOf(Offset(-L, y(fTop)), Offset(BLOCK_IN, y(fTop)), Offset(BLOCK_IN, y(wTop)), Offset(0f, y(wTop)),
+                    Offset(0f, y(grade)), Offset(-L, y(grade))), true, Shower.Ink.LINE))
+                note("4\" BRICK LEDGE AT GRADE, PARGED", -L, grade - 1f, true)
+            } else rect(0f, fTop, BLOCK_IN, wTop)
             if (!s.foundationWall.poured) {
                 var c = fTop + s.courseIn
-                while (c < wTop - 0.1f && s.courseIn > 0.5f) { line(0f, c, BLOCK_IN, c, Shower.Ink.FAINT); c += s.courseIn }
+                while (c < wTop - 0.1f && s.courseIn > 0.5f) { line(if (c < grade) -L else 0f, c, BLOCK_IN, c, Shower.Ink.FAINT); c += s.courseIn }
                 note("${s.blockCourses} COURSES ${s.foundationWall.callout}", BLOCK_IN, fTop + (wTop - fTop) * 0.55f, false)
             } else {
                 note("${s.foundationWall.callout} WALL, ${Building.elevationText(wTop - fTop)} TALL", BLOCK_IN, fTop + (wTop - fTop) * 0.55f, false)
             }
             // Foam outside, full height of the block.
             if (s.foundationFoamIn > 0f) {
+                // On the outside of the foundation, always stopping at grade (Dan, Nov 28); with brick, that's the ledge.
                 val f = s.foundationFoamIn
-                rect(-f, fTop, 0f, wTop, Shower.Ink.THIN)
+                val fx = -L
+                val foamTop = grade
+                rect(fx - f, fTop, fx, foamTop, Shower.Ink.THIN)
                 var e = fTop
                 var left = true
-                while (e < wTop - 1f && f > 0.25f) {
-                    val e2 = minOf(e + f, wTop)
-                    line(if (left) -f else 0f, e, if (left) 0f else -f, e2, Shower.Ink.FAINT)
+                while (e < foamTop - 1f && f > 0.25f) {
+                    val e2 = minOf(e + f, foamTop)
+                    line(if (left) fx - f else fx, e, if (left) fx else fx - f, e2, Shower.Ink.FAINT)
                     left = !left; e = e2
                 }
-                note("${formatInches(f)}\" RIGID FOAM", -f, fTop + (wTop - fTop) * 0.7f, true)
+                note("${formatInches(f)}\" RIGID FOAM", fx - f, fTop + (foamTop - fTop) * 0.7f, true)
             }
             // Drain tile on both sides of the footing (Dan, Nov 22-23): Form-A-Drain (the forms stay) or
             // perforated pipe in stone. The footing detail ([FootingDetail]) shows it full size.
             val inFace = s.footingWidthIn - proj
+            val outFace = -proj - L
             if (s.drainTile == DrainTile.FORM_A_DRAIN) {
-                rect(-proj - 1.5f, fBot, -proj, fTop, Shower.Ink.THIN)
+                rect(outFace - 1.5f, fBot, outFace, fTop, Shower.Ink.THIN)
                 rect(inFace, fBot, inFace + 1.5f, fTop, Shower.Ink.THIN)
-                note("FORM-A-DRAIN BOTH SIDES OF FOOTING", -proj - 1.5f, (fTop + fBot) / 2f, true)
+                note("FORM-A-DRAIN BOTH SIDES OF FOOTING", outFace - 1.5f, (fTop + fBot) / 2f, true)
             } else {
-                for ((tileX, dir) in listOf(-proj - 4f to -1f, inFace + 4f to 1f)) {
+                for ((tileX, dir) in listOf(outFace - 4f to -1f, inFace + 4f to 1f)) {
                     parts.add(Shower.Part.Ring(Offset(tileX, y(fBot + 2f)), 2f, Shower.Ink.LINE))
                     val a = tileX - dir * 3f; val b = tileX + dir * 6f
                     parts.add(Shower.Part.Poly(listOf(
                         Offset(minOf(a, b), y(fBot)), Offset(maxOf(a, b), y(fBot)), Offset(maxOf(a, b), y(fBot + 8f)), Offset(minOf(a, b), y(fBot + 8f))
                     ), true, Shower.Ink.FAINT_DASHED))
                 }
-                note("4\" DRAIN TILE IN STONE, BOTH SIDES", -proj - 6f, fBot + 2f, true)
+                note("4\" DRAIN TILE IN STONE, BOTH SIDES", outFace - 6f, fBot + 2f, true)
             }
-            // Grade outside, 8" below the top of the foundation.
-            val grade = wTop - 8f
-            line(-NOTE_GAP_IN - 6f, grade, -s.foundationFoamIn, grade, Shower.Ink.LINE)
+            line(-NOTE_GAP_IN - 6f, grade, if (L > 0f) BrickVeneer.outerX(s) - 0.75f else -s.foundationFoamIn, grade, Shower.Ink.LINE)
             note("GRADE (8\" MIN. TO SILL)", -NOTE_GAP_IN, grade, true)
             // Basement floor: 4" slab on the footing; crawl space: the crawl floor line.
             if (s.foundation == FoundationType.BASEMENT) {
@@ -229,7 +246,11 @@ object WallSection {
         } else {
             // Slab on grade: thickened edge under the wall, slab inside.
             val edge = datum - 12f
-            rect(-s.footingProjectionIn, edge - s.footingThicknessIn, 18f, datum - 4f)
+            if (L > 0f) {
+                // Brick on a slab: the thickened edge steps out the ledge at grade.
+                rect(-s.footingProjectionIn - L, edge - s.footingThicknessIn, 18f, datum - 8f)
+                rect(-s.footingProjectionIn, datum - 8f, 18f, datum - 4f)
+            } else rect(-s.footingProjectionIn, edge - s.footingThicknessIn, 18f, datum - 4f)
             rect(0f, datum - 4f, run, datum, Shower.Ink.THIN)
             note("4\" CONC. SLAB, THICKENED EDGE", run - 4f, datum - 2f, false)
             marks += Mark("T/SLAB", datum)
@@ -262,18 +283,26 @@ object WallSection {
         line(-SHEATHING_IN - 0.15f, sheathBottom + 1f, -SHEATHING_IN - 0.15f, wallTop, Shower.Ink.DASHED)
         note("HOUSE WRAP", -SHEATHING_IN - 0.15f, datum + WALL_SHOWN_IN * 0.5f, true)
         val sx = -SHEATHING_IN - 0.3f
-        var lap = sheathBottom + 1.5f
+        // Brick (Nov 28) from the ledge at grade: the whole wall shown, or a skirt with its sill and siding above.
+        var sidingFrom = sheathBottom
+        if (brick) {
+            val grade = if (slab) datum - 8f else Building.foundationTopIn(s) - 8f
+            val top = if (BrickVeneer.main(s)) wallTop
+                else minOf(wallTop, (if (slab) datum else Building.foundationTopIn(s)) + BrickVeneer.wainscotTopAboveFoundation(s))
+            sidingFrom = BrickVeneer.draw(s, grade, top, ledgeAtBottom = true, sillOnTop = !BrickVeneer.main(s) && top < wallTop, pen = pen)
+        }
+        var lap = sidingFrom + 1.5f
         // Laps 6" tall, each overlapping the one below by 1". Stops at the top of the wall shown
         // (a lap that reaches it is the last: stepping down 1" from it would loop forever).
         var laps = 0
-        while (lap < wallTop - 0.5f && laps < 200) {
+        while (!BrickVeneer.main(s) && lap < wallTop - 0.5f && laps < 200) {
             val top = minOf(lap + 6f, wallTop)
             parts.add(Shower.Part.Poly(listOf(Offset(sx, y(lap + 1f)), Offset(sx - SIDING_IN, y(lap)), Offset(sx - SIDING_IN * 0.3f, y(top)), Offset(sx, y(top))), false, Shower.Ink.THIN))
             if (top >= wallTop) break
             lap = top - 1f
             laps++
         }
-        note("SIDING", sx - SIDING_IN, datum + WALL_SHOWN_IN * 0.25f, true)
+        if (!BrickVeneer.main(s) && sidingFrom < wallTop - 3f) note("SIDING", sx - SIDING_IN, maxOf(sidingFrom + 2f, datum + WALL_SHOWN_IN * 0.25f), true)
         marks += Mark(if (slab) "T/SLAB" else "T/SUBFLOOR", datum)
 
         // Break lines: across the floor at the right, across the wall at the top.
@@ -285,7 +314,7 @@ object WallSection {
         }
         val floorBottom = if (slab) datum - 4f else Building.footingTopIn(s)
         breakV(run + 1f, floorBottom - 2f, datum + 2f)
-        val bx1 = -SHEATHING_IN - SIDING_IN - 2f
+        val bx1 = (if (brick) BrickVeneer.outerX(s) else -SHEATHING_IN - SIDING_IN) - 2f
         val bx2 = stud + DRYWALL_IN + 2f
         val bm = (bx1 + bx2) / 2f
         parts.add(Shower.Part.Poly(listOf(

@@ -21,6 +21,7 @@ import com.example.sitedraft.ui.canvas.DrawingEvent
 import com.example.sitedraft.ui.canvas.FoundationType
 import com.example.sitedraft.ui.canvas.FoundationWall
 import com.example.sitedraft.ui.canvas.DrainTile
+import com.example.sitedraft.ui.canvas.FormADrain
 import com.example.sitedraft.ui.canvas.LayerTrade
 import com.example.sitedraft.ui.canvas.Layers
 import com.example.sitedraft.ui.canvas.UpperFloor
@@ -241,6 +242,7 @@ internal fun BuildingInputs(settings: BuildingSettings, houseWidthFt: Float? = n
     var datum by remember(settings) { mutableStateOf(ft(settings.datumIn)) }
     var subfloor by remember(settings) { mutableStateOf(inch(settings.subfloorIn)) }
     var joist by remember(settings) { mutableStateOf(inch(settings.joistDepthIn)) }
+    var species by remember(settings) { mutableStateOf(settings.joistSpecies) }
     var sill by remember(settings) { mutableStateOf(inch(settings.sillIn)) }
     var courses by remember(settings) { mutableStateOf(settings.blockCourses.toString()) }
     var course by remember(settings) { mutableStateOf(inch(settings.courseIn)) }
@@ -253,6 +255,7 @@ internal fun BuildingInputs(settings: BuildingSettings, houseWidthFt: Float? = n
     var wallType by remember(settings) { mutableStateOf(settings.foundationWall) }
     var edition by remember(settings) { mutableStateOf(settings.codeEdition) }
     var drain by remember(settings) { mutableStateOf(settings.drainTile) }
+    var fad by remember(settings) { mutableStateOf(settings.formADrainIn) }
     var rebar by remember(settings) { mutableStateOf(settings.rebarSize.toString()) }
     var barsTop by remember(settings) { mutableStateOf(settings.footingBarsTop.toString()) }
     var barsBot by remember(settings) { mutableStateOf(settings.footingBarsBottom.toString()) }
@@ -282,6 +285,10 @@ internal fun BuildingInputs(settings: BuildingSettings, houseWidthFt: Float? = n
         field("Subfloor", subfloor, Modifier.weight(1f)) { subfloor = it }
         field("Joist depth", joist, Modifier.weight(1f)) { joist = it }
         field("Sill", sill, Modifier.weight(1f)) { sill = it }
+    }
+    // Joist species and grade for the code span check (2015 IRC R502.3.1(2), Nov 28).
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        com.example.sitedraft.ui.canvas.JoistSpans.SPECIES.forEach { sp -> FilterChip(selected = species == sp, onClick = { species = sp }, label = { Text(sp) }) }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         field("Block courses", courses, Modifier.weight(1f)) { courses = it }
@@ -334,6 +341,12 @@ internal fun BuildingInputs(settings: BuildingSettings, houseWidthFt: Float? = n
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         DrainTile.entries.forEach { t -> FilterChip(selected = drain == t, onClick = { drain = t }, label = { Text(t.label) }) }
     }
+    // Form-A-Drain profile (Nov 28): flush with the top of the footing; default the tallest that fits it.
+    if (drain == DrainTile.FORM_A_DRAIN) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        val fits = FormADrain.heightIn(settings.copy(formADrainIn = null, footingThicknessIn = parseInches(footT) ?: settings.footingThicknessIn))
+        FilterChip(selected = fad == null, onClick = { fad = null }, label = { Text("Fits the footing (${formatInches(fits)}\")") })
+        FormADrain.profiles.forEach { (h, w) -> FilterChip(selected = fad == h, onClick = { fad = h }, label = { Text("${formatInches(w)}\" x ${formatInches(h)}\"") }) }
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         field("Bolts from corner", boltEnd, Modifier.weight(1f)) { boltEnd = it }
         field("Bolts o.c.", boltOc, Modifier.weight(1f)) { boltOc = it }
@@ -347,6 +360,7 @@ internal fun BuildingInputs(settings: BuildingSettings, houseWidthFt: Float? = n
             foundation = foundation,
             subfloorIn = parseInches(subfloor) ?: return@run null,
             joistDepthIn = parseInches(joist) ?: return@run null,
+            joistSpecies = species,
             sillIn = parseInches(sill) ?: return@run null,
             blockCourses = courses.trim().toIntOrNull() ?: return@run null,
             courseIn = parseInches(course) ?: return@run null,
@@ -358,6 +372,7 @@ internal fun BuildingInputs(settings: BuildingSettings, houseWidthFt: Float? = n
             foundationWall = wallType,
             codeEdition = edition,
             drainTile = drain,
+            formADrainIn = fad,
             rebarSize = rebar.trim().toIntOrNull()?.takeIf { it in 3..8 } ?: return@run null,
             footingBarsTop = barsTop.trim().toIntOrNull()?.takeIf { it >= 0 } ?: return@run null,
             footingBarsBottom = barsBot.trim().toIntOrNull()?.takeIf { it >= 0 } ?: return@run null,

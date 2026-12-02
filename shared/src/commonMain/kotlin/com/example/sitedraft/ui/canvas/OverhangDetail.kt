@@ -27,14 +27,20 @@ object OverhangDetail {
     private const val RUN_IN = 42f
     private const val WALL_SHOWN_IN = 24f
     private const val NOTE_GAP_IN = 16f
+    /** A frieze board's name from its width: 5 1/2" = 1x6, 3 1/2" = 1x4, else the width. */
+    fun friezeName(w: Float): String = when (w) { 3.5f -> "1x4"; 5.5f -> "1x6"; 7.25f -> "1x8"; 9.25f -> "1x10"; 11.25f -> "1x12"; else -> "${formatInches(w)}\"" }
 
     /** Actual depth of a 2x member ("2x8" -> 7 1/4"). */
     fun depthOf(size: String): Float = when (size.substringAfter("x").toIntOrNull()) {
         4 -> 3.5f; 6 -> 5.5f; 8 -> 7.25f; 10 -> 9.25f; 12 -> 11.25f; else -> 7.25f
     }
 
-    /** [wallShownIn]: how much wall under the plate; [breakLine] false when a full-height section carries on below (WallSections). */
-    fun geometry(state: CanvasState, wallShownIn: Float = WALL_SHOWN_IN, breakLine: Boolean = true): DetailKit.Geometry {
+    /**
+     * [wallShownIn]: how much wall under the plate; [breakLine] false when a full-height section carries on below (WallSections).
+     * [skirtTopIn]: a brick skirt's top (under its sill) in this detail's elevations (plate top = 0), when the wall shown
+     * reaches down to it (Nov 28); a brick house's main brick runs to the soffit without it.
+     */
+    fun geometry(state: CanvasState, wallShownIn: Float = WALL_SHOWN_IN, breakLine: Boolean = true, skirtTopIn: Float? = null): DetailKit.Geometry {
         val r = state.building.roof ?: RoofSettings()
         val parts = mutableListOf<Shower.Part>()
         val notes = mutableListOf<DetailKit.Note>()
@@ -57,8 +63,9 @@ object OverhangDetail {
         val trusses = r.framing == RoofFraming.TRUSSES
         val d = if (trusses) 3.5f else depthOf(r.rafterSize)
         val heel = r.heelIn
-        val ov = r.overhangIn
-        val face = -(SHEATHING_IN + SIDING_IN)                 // outside face of the siding
+        val ov = Building.eaveFromFramingIn(state.building, r.overhangIn)
+        val brickMain = BrickVeneer.main(state.building)
+        val face = if (brickMain) BrickVeneer.outerX(state.building) else -(SHEATHING_IN + SIDING_IN) // outside face of the siding or brick
         fun top(x: Float) = heel + x * t                        // top of the rafter / top chord
         fun bot(x: Float) = top(x) - d / cosA                   // its underside
         val tail = -ov                                           // the plumb cut at the end of the tail
@@ -150,10 +157,41 @@ object OverhangDetail {
         parts.add(Shower.Part.Label(formatInches((r.pitch * 4f).roundToInt() / 4f), pt(px - 1.6f, pBot + rise / 2f + 0.8f), 1f, Shower.Ink.LINE))
 
         // ---- The soffit ----
+        val brickPen = object : BrickVeneer.Pen {
+            override fun box(x1: Float, e1: Float, x2: Float, e2: Float, ink: Shower.Ink) { rect(x1, e1, x2, e2, ink) }
+            override fun seg(x1: Float, e1: Float, x2: Float, e2: Float, ink: Shower.Ink) { line(x1, e1, x2, e2, ink) }
+            override fun path(points: List<Pair<Float, Float>>, ink: Shower.Ink) { poly(ink, false, points.map { pt(it.first, it.second) }) }
+            override fun label(text: String, x: Float, e: Float) { note(text, x, e, true) }
+        }
+        val frz = r.friezeIn.coerceAtLeast(0f)
+        // A 1x frieze board (3/4" thick) its width tall, face out at [x].
+        fun frieze(x: Float, bot: Float, top: Float) {
+            if (top - bot < 0.5f) return
+            rect(x, bot, x + 0.75f, top, Shower.Ink.LINE)
+            note("${friezeName(frz)} FRIEZE", x, (bot + top) / 2f, true)
+        }
         val siding = { topE: Float ->
-            rect(face, wallBottom, -SHEATHING_IN, topE, Shower.Ink.THIN)
-            note("SIDING OVER HOUSE WRAP", face, wallBottom * 0.5f, true)
             note("7/16\" OSB WALL SHEATHING", -SHEATHING_IN / 2f, wallBottom * 0.75f, true)
+            if (brickMain) {
+                // Brick to the soffit (Nov 28); the flashing and ledge are at grade, below this detail.
+                line(-SHEATHING_IN - 0.15f, wallBottom, -SHEATHING_IN - 0.15f, topE, Shower.Ink.DASHED)
+                // The frieze at the top of the wall under the soffit (Dan, Nov 28); the masonry stops under it.
+                val friezeBot = topE - frz
+                BrickVeneer.draw(state.building, wallBottom, friezeBot, ledgeAtBottom = false, sillOnTop = false, pen = brickPen)
+                frieze(face, friezeBot, topE)
+            } else {
+                var from = wallBottom
+                // Siding stops under the frieze (Dan, Nov 28: depends on the architect; he prefers it).
+                val sidingTop = topE - frz
+                if (frz > 0f) frieze(-(SHEATHING_IN + SIDING_IN), sidingTop, topE)
+                val skirt = skirtTopIn
+                if (skirt != null && BrickVeneer.wainscot(state.building) && skirt > wallBottom)
+                    from = BrickVeneer.draw(state.building, wallBottom, minOf(skirt, sidingTop), ledgeAtBottom = false, sillOnTop = skirt < sidingTop, pen = brickPen)
+                if (from < sidingTop) {
+                    rect(-(SHEATHING_IN + SIDING_IN), from, -SHEATHING_IN, sidingTop, Shower.Ink.THIN)
+                    note("SIDING OVER HOUSE WRAP", -(SHEATHING_IN + SIDING_IN), (from + sidingTop) * 0.5f, true)
+                }
+            }
         }
         when (r.soffit) {
             SoffitType.BOXED -> {
@@ -208,7 +246,8 @@ object OverhangDetail {
         note("DBL TOP PLATE", stud * 0.5f, -1.5f, false)
         note("${WallSection.wallLabel(state)} STUDS", stud * 0.5f, wallBottom * 0.85f, false)
         // The overhang, labelled under the eave.
-        parts.add(Shower.Part.Label("${formatInches(ov)}\" OVERHANG", pt(tail, sfBot - 4f), 0.9f, Shower.Ink.LINE))
+        parts.add(Shower.Part.Label(if (brickMain) "${formatInches(r.overhangIn)}\" OVERHANG PAST ${if (BrickVeneer.isStone(state.building)) "STONE" else "BRICK"}"
+            else "${formatInches(ov)}\" OVERHANG", pt(tail, sfBot - 4f), 0.9f, Shower.Ink.LINE))
 
         val leftCol = fx - 6f
         val rightCol = RUN_IN + 4f

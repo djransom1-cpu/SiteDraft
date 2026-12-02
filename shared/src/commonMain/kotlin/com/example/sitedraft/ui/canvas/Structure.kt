@@ -73,11 +73,29 @@ object Structure {
     const val DIRECTION = "jDir"         // 0 joists run across the page (left-right), 1 up-down
     const val BEAMS = "jBeams"           // evenly spaced beams across the joists
     const val BEAM_SECTION = "jBeamShape" // the beams' steel shape: index into SteelEngine.AISC_DATABASE (-1 none)
+    /** The posts under the beam, for its note (Dan, Nov 28: one note on the beam): shape (AISC index), how many, spacing in inches (0 = by hand), type (0 lally, 1 HSS). */
+    const val POST_SECTION = "jPostShape"
+    const val POST_COUNT = "jPostCount"
+    const val POST_OC_IN = "jPostOc"
+    const val POST_KIND = "jPostKind"
     const val BLOCKS = "ldBlocks"        // ladder: block spacing o.c., inches
     /** On a wall: 1 = bearing wall (the layer builder carries it down to a footing). */
     const val BEARING = "bearing"
     /** On a footing: drain tile both sides (Nov 23): 0 none, 1 Form-A-Drain, 2 perforated pipe; cross pipes every [CROSS_PIPE_IN]. */
     const val DRAIN = "ftgDrain"
+    /** On a house footing (Nov 28, Dan's card: call out the rebar): bar size (#), bars top and bars bottom, continuous. */
+    const val REBAR = "ftgRebar"
+    const val BARS_TOP = "ftgBarsTop"
+    const val BARS_BOT = "ftgBarsBot"
+
+    /** "2-#4 TOP, 2-#4 BOT. CONT." from a footing's bars; blank when it has none set. */
+    fun rebarText(s: DrawingElement.Symbol): String {
+        val size = prop(s, REBAR).roundToInt()
+        if (size <= 0) return ""
+        val top = prop(s, BARS_TOP).roundToInt(); val bot = prop(s, BARS_BOT).roundToInt()
+        val parts = listOfNotNull(if (top > 0) "$top-#$size TOP" else null, if (bot > 0) "$bot-#$size BOT." else null)
+        return if (parts.isEmpty()) "" else parts.joinToString(", ") + " CONT."
+    }
     const val CROSS_PIPE_IN = 240f
     /**
      * On a footing (Nov 23): how its ends meet the footings round the corner, start + 3 x end, each
@@ -126,6 +144,16 @@ object Structure {
 
     fun prop(s: DrawingElement.Symbol, key: String): Float = s.properties[key] ?: defaults(s.symbolName)[key] ?: 0f
     fun code(s: DrawingElement.Symbol, key: String): Int = prop(s, key).roundToInt()
+
+    /** " ON (4) PIPE 3 STD LALLY COLUMNS @ 11'-7\" O.C." for the beam's note; blank when the posts aren't sized. */
+    fun postNote(s: DrawingElement.Symbol): String {
+        val post = SteelEngine.AISC_DATABASE.getOrNull((s.properties[POST_SECTION] ?: -1f).toInt()) ?: return ""
+        val n = (s.properties[POST_COUNT] ?: 0f).roundToInt()
+        if (n <= 0) return ""
+        val oc = s.properties[POST_OC_IN] ?: 0f
+        val kind = if ((s.properties[POST_KIND] ?: 0f).roundToInt() == 1) "STEEL TUBE COLUMNS" else "LALLY COLUMNS"
+        return " ON ($n) ${post.name.uppercase()} $kind" + (if (oc > 0f) " @ ${Building.elevationText(oc)} O.C." else "")
+    }
 
     fun joistLabel(s: DrawingElement.Symbol) = joistSizes.getOrElse(code(s, JOIST)) { joistSizes[1] }.first
 
@@ -236,6 +264,8 @@ object Structure {
                     if (jEnd != JOIN_BUTT) seg(p(a2, -half), p(a2, half), Shower.Ink.DASHED)
                 }
                 label("${formatInches(minOf(w, h) / inch)}x${formatInches(prop(s, THICK))} FTG", ink = Shower.Ink.FAINT)
+                // Its rebar under the size (Nov 28), when the footing is long enough to read it.
+                rebarText(s).takeIf { it.isNotEmpty() }?.let { label(it, p(0f, labelSize * 1.2f), Shower.Ink.FAINT, labelSize * 0.8f) }
                 // A lead wall at one end: steps across the footing down to the basement footing, and the note.
                 val step = prop(s, STEP).toInt()
                 if (step > 0) {
@@ -473,7 +503,7 @@ object Structure {
         for (b in l.beams) {
             seg(p(b - inch * 2.25f, -halfW), p(b - inch * 2.25f, halfW), Shower.Ink.DASHED)
             seg(p(b + inch * 2.25f, -halfW), p(b + inch * 2.25f, halfW), Shower.Ink.DASHED)
-            if (beamName != null) out.add(Shower.Part.Label("$beamName BEAM", p(b + labelSize * 1.2f, -halfW * 0.6f), labelSize, Shower.Ink.ACCENT))
+            if (beamName != null) out.add(Shower.Part.Label("$beamName BEAM" + postNote(s), p(b + labelSize * 1.2f, -halfW * 0.6f), labelSize, Shower.Ink.ACCENT))
         }
         // Size and spacing, with an arrow along the span (one per span).
         val text = "${joistLabel(s)} @ ${formatInches(prop(s, SPACING))}\" o.c."

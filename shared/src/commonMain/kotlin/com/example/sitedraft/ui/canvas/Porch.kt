@@ -321,7 +321,7 @@ object Porches {
         val g = runCatching { RoofPlan.geometry(state, hr) }.getOrNull() ?: return null
         val side = sideOf(p.boundingRect(), fp).first
         if (g.ridgeAcross != (side == Side.TOP || side == Side.BOTTOM)) return null
-        return Triple(ExteriorElevation.plateIn(s) + hr.heelIn, hr.pitch / 12f, hr.overhangIn)
+        return Triple(ExteriorElevation.plateIn(s) + hr.heelIn, hr.pitch / 12f, Building.eaveFromFramingIn(s, hr.overhangIn))
     }
 
     /**
@@ -343,7 +343,7 @@ object Porches {
      * house's pitch lines up with the house fascia in every view.
      */
     fun eaveTopIn(p: DrawingElement.Symbol, s: BuildingSettings): Float {
-        val ov = s.roof?.overhangIn ?: 12f
+        val ov = Building.eaveFromFramingIn(s, s.roof?.overhangIn ?: 12f)
         return s.datumIn + s.plateHeightIn + (s.roof?.heelIn ?: 4f) - ov * pitchOf(p, s) / 12f
     }
 

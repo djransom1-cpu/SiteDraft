@@ -132,8 +132,8 @@ object RoofPlan {
         // Work along the ridge (u) and across it (v); swap back to the page at the end.
         val L = if (across) fp else Rect(fp.top, fp.left, fp.bottom, fp.right)
         fun page(u: Float, v: Float) = if (across) Offset(u, v) else Offset(v, u)
-        val ov = r.overhangIn * k
-        val endOv = { e: RoofEnd -> if (e == RoofEnd.HIP) ov else r.rakeIn * k }
+        val ov = Building.eaveFromFramingIn(state.building, r.overhangIn) * k
+        val endOv = { e: RoofEnd -> if (e == RoofEnd.HIP) ov else Building.eaveFromFramingIn(state.building, r.rakeIn) * k }
         val eu1 = L.left - endOv(r.endA)
         val eu2 = L.right + endOv(r.endB)
         val ev1 = L.top - ov
@@ -221,10 +221,10 @@ object RoofPlan {
 
     fun numbers(state: CanvasState, r: RoofSettings): Numbers? {
         val g = geometry(state, r) ?: return null
-        val rafter = RafterEngine.calculate(span = g.spanIn.toDouble(), pitchVal = r.pitch.toDouble(), heel = r.heelIn.toDouble(), overhang = r.overhangIn.toDouble())
+        val rafter = RafterEngine.calculate(span = g.spanIn.toDouble(), pitchVal = r.pitch.toDouble(), heel = r.heelIn.toDouble(), overhang = Building.eaveFromFramingIn(state.building, r.overhangIn).toDouble())
         val end = { e: RoofEnd -> if (e == RoofEnd.HIP) 1 else 0 }
         val roof = RoofEngine.calculate(
-            span = g.spanIn.toDouble(), bldgLen = g.lengthIn.toDouble(), overhang = r.overhangIn.toDouble(), pitch = r.pitch.toDouble(),
+            span = g.spanIn.toDouble(), bldgLen = g.lengthIn.toDouble(), overhang = Building.eaveFromFramingIn(state.building, r.overhangIn).toDouble(), pitch = r.pitch.toDouble(),
             oc = r.ocIn.toDouble(), leftEndType = end(r.endA), rightEndType = end(r.endB), isTruss = r.framing == RoofFraming.TRUSSES, bothSides = true
         )
         return Numbers(rafter, roof)
@@ -313,7 +313,7 @@ object RoofPlan {
     /** The garages', wings' and porches' boxes past their walls by the overhang: what their roofs on the roof plan cover. */
     fun addOnBounds(state: CanvasState): List<Rect> {
         val k = state.inchesToPx(1f).takeIf { it > 0f } ?: return emptyList()
-        val ov = maxOf(state.building.roof?.overhangIn ?: 12f, state.building.roof?.rakeIn ?: 12f) * k + 6f * k
+        val ov = maxOf(Building.eaveFromFramingIn(state.building, state.building.roof?.overhangIn ?: 12f), Building.eaveFromFramingIn(state.building, state.building.roof?.rakeIn ?: 12f)) * k + 6f * k
         return state.elements.filterIsInstance<DrawingElement.Symbol>()
             .filter { (Garages.isGarage(it) || Wings.isWing(it) || Porches.isPorch(it)) && !DerivedLayers.isGenerated(it) }
             .map { it.boundingRect().inflate(ov) }

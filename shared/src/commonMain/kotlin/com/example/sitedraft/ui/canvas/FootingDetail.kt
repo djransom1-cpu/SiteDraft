@@ -30,7 +30,6 @@ object FootingDetail {
     private const val COVER_IN = 3f              // clear cover, concrete cast against earth
     private const val KEY_W_IN = 3.5f            // 2x4 keyway
     private const val KEY_D_IN = 1.5f
-    private const val FAD_W_IN = 1.5f            // Form-A-Drain profile, beside the footing
     private const val STONE_OUT_IN = 12f         // stone outside the footing
     private const val STONE_UP_IN = 12f          // ...and up the wall above the top of the footing
     private const val SLAB_IN = 4f
@@ -104,6 +103,23 @@ object FootingDetail {
         if (s.footingBarsTop > 0) note(barText(s.footingBarsTop, s.rebarSize, "TOP"), fx1 + COVER_IN, topBarE, true)
         if (s.footingBarsBottom > 0) note(barText(s.footingBarsBottom, s.rebarSize, "BOTTOM"), fx1 + COVER_IN, botBarE, true)
         if (s.footingBarsTop + s.footingBarsBottom > 0) label("3\" CLR.", fx2 - COVER_IN / 2f, (topBarE + 0f) / 2f + 0.2f)
+        // The top bars ride on Form-A-Drain's own rebar spreaders (Dan, Nov 28): hooked over the forms each side, made for
+        // the footing's width, every 4' and at each corner both ways.
+        if (s.drainTile == DrainTile.FORM_A_DRAIN && s.footingBarsTop > 0) {
+            val se = topBarE - dia / 2f - 0.25f
+            line(fx1, se, fx2, se, Shower.Ink.LINE)
+            line(fx1, se, fx1, -0.25f, Shower.Ink.LINE); line(fx1, -0.25f, fx1 - 1f, -0.25f, Shower.Ink.LINE)   // hooked over the forms
+            line(fx2, se, fx2, -0.25f, Shower.Ink.LINE); line(fx2, -0.25f, fx2 + 1f, -0.25f, Shower.Ink.LINE)
+            note("FORM-A-DRAIN REBAR SPREADERS (MADE FOR THE ${formatInches(w)}\" FOOTING) @ ${FormADrain.SPREADER_EVERY_FT.toInt()}'-0\" O.C. AND AT EACH CORNER BOTH WAYS; TOP BARS ON THEM",
+                fx2, se, false)
+        } else if (s.footingBarsTop > 0) {
+            // Regular forms (Dan, Nov 28): the top bars sit on rebar chairs or brick.
+            val cx = (fx1 + fx2) / 2f
+            val ce = topBarE - dia / 2f
+            line(cx - 1.5f, -t, cx, ce, Shower.Ink.LINE); line(cx + 1.5f, -t, cx, ce, Shower.Ink.LINE)
+            line(fx1 + COVER_IN, ce, fx2 - COVER_IN, ce, Shower.Ink.THIN)
+            note("TOP BARS ON REBAR CHAIRS OR BRICK", cx + 1.5f, (ce - t) / 2f, false)
+        }
 
         // ---- The wall on the footing, broken off above ----
         rect(0f, 0f, wt, top, Shower.Ink.LINE)
@@ -157,14 +173,17 @@ object FootingDetail {
         note("WASHED STONE", stoneX1 + 2f, STONE_UP_IN - 3f, true)
         when (s.drainTile) {
             DrainTile.FORM_A_DRAIN -> {
-                rect(outFace - FAD_W_IN, -t, outFace, 0f, Shower.Ink.LINE)
-                rect(fx2, -t, fx2 + FAD_W_IN, 0f, Shower.Ink.LINE)
+                // The profile flush with the top of the footing (Dan, Nov 28); a thicker footing runs below it.
+                val fw = FormADrain.widthIn(s); val fh = minOf(FormADrain.heightIn(s), t)
+                rect(outFace - fw, -fh, outFace, 0f, Shower.Ink.LINE)
+                rect(fx2, -fh, fx2 + fw, 0f, Shower.Ink.LINE)
                 // Its slots, short ticks up the face.
-                for (x in listOf(outFace - FAD_W_IN / 2f, fx2 + FAD_W_IN / 2f)) {
-                    var e = -t + 1.5f
+                for (x in listOf(outFace - fw / 2f, fx2 + fw / 2f)) {
+                    var e = -fh + 1.5f
                     while (e < -1f) { line(x - 0.35f, e, x + 0.35f, e); e += 2f }
                 }
-                note("FORM-A-DRAIN BOTH SIDES (FORMS STAY AS DRAIN TILE)", outFace - FAD_W_IN, -t / 2f, true)
+                note(FormADrain.label(s).uppercase() + " BOTH SIDES, FLUSH WITH TOP OF FOOTING (FORMS STAY AS DRAIN TILE)" +
+                    (if (t > fh + 0.01f) "; FOOTING DUG ${formatInches(t - fh)}\" DEEPER BELOW FORM" else ""), outFace - fw, -fh / 2f, true)
             }
             DrainTile.PERFORATED -> {
                 for (x in listOf(outFace - 3f, fx2 + 3f)) parts.add(Shower.Part.Ring(pt(x, -t + 2f), 2f, Shower.Ink.LINE))
@@ -178,7 +197,7 @@ object FootingDetail {
 
         // ---- Inside: stone base and the slab (basement), crawl floor or nothing ----
         val runEnd = fx2 + SLAB_RUN_IN
-        val inStart = if (s.drainTile == DrainTile.FORM_A_DRAIN) fx2 + FAD_W_IN else fx2
+        val inStart = if (s.drainTile == DrainTile.FORM_A_DRAIN) fx2 + FormADrain.widthIn(s) else fx2
         if (basement || slab) {
             rect(inStart, -t, runEnd, 0f, Shower.Ink.FAINT_DASHED)
             note("STONE BASE", runEnd - 4f, -t / 2f, false)

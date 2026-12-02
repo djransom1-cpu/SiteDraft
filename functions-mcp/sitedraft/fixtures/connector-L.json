@@ -3,7 +3,7 @@
     "elements": [
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "4d93102e-580c-4151-b60b-3869d9567eaf",
+            "id": "90553839-3cda-43ae-931d-e83cf2c811c2",
             "symbolName": "2x4 Wall",
             "category": "Walls",
             "center": "500.0,9.375",
@@ -17,7 +17,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "186bcb01-b60d-426f-a54b-741f5281affd",
+            "id": "ba79d923-09a2-4f93-bb8d-5409ca915cda",
             "symbolName": "2x4 Wall",
             "category": "Walls",
             "center": "990.625,250.0",
@@ -31,7 +31,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "5e50d983-90b0-4836-bd2f-a7c0d65f236b",
+            "id": "7b75c2ca-cf7c-44f0-abc7-307a40d8c51e",
             "symbolName": "2x4 Wall",
             "category": "Walls",
             "center": "790.625,490.625",
@@ -45,7 +45,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "05d5bb63-34c6-4db5-b5ca-0493ba031eac",
+            "id": "ea2f51be-bed3-4ffd-b209-989ab6648fab",
             "symbolName": "2x4 Wall",
             "category": "Walls",
             "center": "590.625,640.625",
@@ -59,7 +59,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "61138208-3455-44b3-a39f-08d720ceb4a4",
+            "id": "2ced3a44-0895-4120-a7c6-78b80a30e5a1",
             "symbolName": "2x4 Wall",
             "category": "Walls",
             "center": "300.0,790.625",
@@ -73,7 +73,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "ea5a40af-eac1-42cd-9598-a6aad4725d41",
+            "id": "594e266d-6c0b-47bc-b350-4ae0ace10ff4",
             "symbolName": "2x4 Wall",
             "category": "Walls",
             "center": "9.375,400.0",
@@ -87,7 +87,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "e6381d52-f8ba-4f46-91e2-4d40a2515be4",
+            "id": "f03bcb9b-463d-4c00-b6ae-4071c9f1defb",
             "symbolName": "2x4 Wall",
             "category": "Walls",
             "center": "203.8833,1490.625",
@@ -101,7 +101,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "572cfd3b-8f36-4604-be61-7bf47f4c513a",
+            "id": "a34e1645-d56f-4d48-ad00-745d95821383",
             "symbolName": "2x4 Wall",
             "category": "Walls",
             "center": "475.9593,1562.7011",

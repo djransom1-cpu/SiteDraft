@@ -3,7 +3,7 @@
     "elements": [
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Rectangle",
-            "id": "25e1b2a6-2797-404a-995f-46b0b8072803",
+            "id": "aada3567-48c5-4cae-92a9-5fc07fd16714",
             "topLeft": "795.8333,27.0834",
             "size": "1677.0833,1445.8333",
             "color": -4294967296,
@@ -15,7 +15,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Rectangle",
-            "id": "de59d9fe-d03d-41b5-a809-3ed796b512dc",
+            "id": "85c57960-3bb7-4442-8733-b5669ec48e8b",
             "topLeft": "27.0834,27.0834",
             "size": "750.0,750.0",
             "color": -4294967296,
@@ -27,7 +27,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "5e14594c-e4f8-4563-932e-e1169ec6e87e",
+            "id": "aed1f1a7-6b65-416b-9ff2-3376c472d4fc",
             "symbolName": "2x6 Wall",
             "category": "Walls",
             "center": "1250.0,13.5417",
@@ -41,7 +41,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "2a9cb9b2-83aa-41a4-952c-afa1b5e62c17",
+            "id": "9d9adb65-ce72-40da-bf27-2d4a51a4012d",
             "symbolName": "2x6 Wall",
             "category": "Walls",
             "center": "2486.4583,750.0",
@@ -55,7 +55,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "e9d8ac31-8621-4579-a779-4ebd4eafba8e",
+            "id": "88e039a2-192a-4dc2-9ff1-95856881f9e7",
             "symbolName": "2x6 Wall",
             "category": "Walls",
             "center": "1250.0,1486.4583",
@@ -69,7 +69,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "63bba7e1-2410-43d7-bb8e-869763446222",
+            "id": "036729a3-22ea-427c-b6c7-43a6ddba3d18",
             "symbolName": "2x6 Wall",
             "category": "Walls",
             "center": "13.5417,750.0",
@@ -83,7 +83,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "6c9551f2-70e4-4e26-9e63-c588bec31ff2",
+            "id": "ad029718-173d-47e7-9caf-3960dbf09f19",
             "symbolName": "2x4 Wall",
             "category": "Walls",
             "center": "411.4583,786.4583",
@@ -97,7 +97,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "f2ab9685-66f2-455a-bd59-ee771daf1ab0",
+            "id": "cd76a263-c076-40a9-bc2e-f1ea485cb1fb",
             "symbolName": "2x4 Wall",
             "category": "Walls",
             "center": "786.4583,402.0833",
@@ -111,7 +111,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Text",
-            "id": "5cb46e61-9154-4c2b-9b97-babdc4ec123d",
+            "id": "ed2a53db-13d4-4389-aa1f-f34e86db6079",
             "text": "KITCHEN",
             "topLeft": "250.0,375.0",
             "fontSize": 25,
@@ -119,7 +119,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Text",
-            "id": "5250e05f-7517-440c-8af3-48f8a59488d5",
+            "id": "c133b0e0-7cd1-499b-9459-42e7a0d12b9d",
             "text": "BEDROOM",
             "topLeft": "1250.0,375.0",
             "fontSize": 25,
@@ -127,7 +127,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "abb72fc0-16d4-4e46-9452-15bc419f4149",
+            "id": "13d56336-452f-4471-8f98-61a293cc0908",
             "symbolName": "Corner Base 36\"",
             "category": "Cabinets",
             "center": "102.0834,102.0834",
@@ -140,7 +140,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "c6b59ce3-8e98-4f38-ab9a-b3cfb3453730",
+            "id": "817fcb82-687f-4247-bca5-ca602fcdd59c",
             "symbolName": "Base 30\"",
             "category": "Cabinets",
             "center": "237.5,77.0834",
@@ -154,7 +154,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "5deb08c9-5bb9-43e8-9834-9484eff60222",
+            "id": "11fd00df-16fd-45d9-a246-76fbf2047b8c",
             "symbolName": "Base 24\"",
             "category": "Cabinets",
             "center": "2422.9166,77.0834",
@@ -167,7 +167,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "4e0d2c07-606e-4811-b5c3-52b8afe5d76f",
+            "id": "4efbc75b-23bd-4e48-8ea1-881c0d1f8113",
             "symbolName": "Base 36\"",
             "category": "Cabinets",
             "center": "625.0,77.0833",
@@ -183,7 +183,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "82be049b-b1e1-4dfe-979e-97cf4c4a4b75",
+            "id": "26c64676-2951-4e64-9548-7c08c225adfd",
             "symbolName": "Washer",
             "category": "Fixtures",
             "center": "83.3333,1250.0",
@@ -197,7 +197,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "ec118dc0-36a4-46fc-98cf-dc2ed85e54b4",
+            "id": "9506e31c-eaef-4aaf-94b7-cb5c056f3e7d",
             "symbolName": "Rod 48\"",
             "category": "Closet",
             "center": "1250.0,1041.6667",
@@ -209,10 +209,33 @@
             }
         },
         {
+            "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
+            "id": "affaa439-85ae-41a4-83a4-16c7dcb9b349",
+            "symbolName": "Alcove Shower 60x36",
+            "category": "Showers",
+            "center": "1666.6667,1250.0",
+            "size": "250.0,150.0",
+            "color": -4294967296,
+            "properties": {
+                "widthInches": 60,
+                "depthInches": 36,
+                "shDoorSide": 0,
+                "shHingeOn": 1,
+                "shValveWall": 2,
+                "shValveH": 46,
+                "shDrain": 0,
+                "shTilePat": 1,
+                "shTileIn": 3,
+                "shTileLen": 6,
+                "shGlass": 2,
+                "shNicheWall": 3
+            }
+        },
+        {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.ElevationView",
-            "id": "459be8a9-6300-47fe-9b3e-1701a0e7c185",
+            "id": "587d07f6-5fa0-43b7-9c01-b41cca764e70",
             "spec": {
-                "wallId": "5e14594c-e4f8-4563-932e-e1169ec6e87e",
+                "wallId": "aed1f1a7-6b65-416b-9ff2-3376c472d4fc",
                 "side": "BELOW",
                 "crownIn": 3,
                 "tileFromIn": 36,
@@ -228,7 +251,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "e2893446-9e69-43c5-8d58-74802fb2dd5e",
+            "id": "674552b9-4224-4926-887e-9de879456acb",
             "symbolName": "Island 3'x6'",
             "category": "Cabinets",
             "center": "416.6667,458.3333",
@@ -241,9 +264,9 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.ElevationView",
-            "id": "38324dec-9c3e-4823-bd8b-61e1a2686d10",
+            "id": "2d1cffa7-c1ab-40e7-a1e6-a4ef67e25c94",
             "spec": {
-                "wallId": "e2893446-9e69-43c5-8d58-74802fb2dd5e",
+                "wallId": "674552b9-4224-4926-887e-9de879456acb",
                 "side": "BELOW",
                 "islandFace": 1
             },

@@ -22,6 +22,8 @@ const P = require("./pdf");
 const L = require("./layers");
 const X = require("./extras");
 const B = require("./bridge");
+const E = require("./electrical");
+const BA = require("./bath");
 const { buildProvider, OWNER_EMAIL } = require("./oauth");
 
 const UPLOAD_TTL_MS = 60 * 60 * 1000;
@@ -169,6 +171,74 @@ function buildServer(ctx) {
     },
     async (a) => json(await B.runActions(ctx.db, ctx.uid, { project: a.project, actions: a.actions, waitMs: (a.wait_seconds || 25) * 1000 })));
 
+  reg("view_picture", "A picture of the drawing (what: 'plan', the default: the whole drawing as the app shows it, its layers) or of a sheet " +
+    "(what: its number or title, e.g. 'S-4' or 'Legend'), drawn by the open copy of Site Draft, so you can check a drawing by eye. Needs the app open (app_status).",
+    { project: z.string(), what: z.string().optional(), max_px: z.number().int().min(400).max(2400).optional() },
+    async (a) => {
+      const out = await B.picture(ctx.db, ctx.uid, { project: a.project, what: a.what, maxPx: a.max_px });
+      const pic = out && out.result && out.result.picture;
+      if (out.status !== "done" || !pic) return json(out);
+      return { content: [
+        { type: "image", data: pic.base64, mimeType: pic.mimeType || "image/png" },
+        { type: "text", text: JSON.stringify({ project: a.project, picture: pic.what, size: `${pic.width} x ${pic.height}`, ranOn: out.ranOn }) },
+      ] };
+    });
+
+  reg("beam_options", "Runs Site Draft's beam engine (Dan's Structural Engineering Suite steel engine) on the open project with changed choices, " +
+    "without saving: the calc rows as asked, plus the beam, posts and pads the engine picks with posts no more than 8, 10, 12, 14 and 16 feet apart. " +
+    "To keep a choice, set it with set_structure afterwards. Needs the app open (app_status).",
+    { project: z.string(), post_spacing_ft: z.number().optional(), beam: z.string().optional().describe("e.g. W8x21; empty = the engine picks"),
+      w8_only: z.boolean().optional(), standard_posts: z.boolean().optional(), max_total_deflection_in: z.number().optional() },
+    async (a) => {
+      const args = {};
+      if (a.post_spacing_ft !== undefined) args.postSpacingFt = a.post_spacing_ft;
+      if (a.beam !== undefined) args.beamShape = a.beam;
+      if (a.w8_only !== undefined) args.w8Only = a.w8_only;
+      if (a.standard_posts !== undefined) args.standardPosts = a.standard_posts;
+      if (a.max_total_deflection_in !== undefined) args.maxTotalDeflectionIn = a.max_total_deflection_in;
+      return json(await B.structureOptions(ctx.db, ctx.uid, { project: a.project, args }));
+    });
+
+  // Electrical (Dan, Dec 1): run by the open app's own code (ElectricalCode), from inch arguments.
+  const Pattern = z.string().optional().describe("How the cans are set out: GRID (rows and columns, the default), RING (around the room), RING_CENTER (a ring, the middle lights on their own switch), ROW (one row down the middle)");
+  const LightOpts = {
+    pattern: Pattern,
+    count: z.number().int().optional().describe("How many lights in all (0 = by the spacing)"),
+    rows: z.number().int().optional().describe("GRID: rows (north-south count)"),
+    columns: z.number().int().optional().describe("GRID: columns (east-west count)"),
+    spacing: Len.optional().describe("About how far apart when the count is automatic (default 6'; half that from the walls)"),
+    per_switch: z.number().int().optional().describe("Most lights on one switch (default 6, Dan's rule for homes); more are split by zone onto more switches"),
+  };
+  const runElectrical = async (project, actions) => {
+    const got = await S.readProject(ctx.db, ctx.uid, project);
+    if (!got) throw new M.UserError(`No project "${project}".`);
+    return json(await B.runActions(ctx.db, ctx.uid, { project, actions: actions(got.state), waitMs: 30000 }));
+  };
+
+  reg("electrical", "Electrical to code in the open app (plugs, switches and lights, smoke/CO, bath fans, under-cabinet lights, a TV's plug, coax and data behind it), " +
+    "to the job's code edition, on the floor's electrical layer. No x, y: the whole active floor. x, y (inches) inside a room: that room again; with any choice below, " +
+    "the room's card is set to those choices (anything left out goes back to automatic) and the room laid out again. Hand-placed or moved items stay. " +
+    "The answer says how the cans were laid out and split onto switches. Needs the app open (app_status). " + COORDS,
+    {
+      project: Project, x: Len.optional(), y: Len.optional(),
+      room_type: z.string().optional().describe(E.ROOM_TYPES.join(", ")),
+      light: z.string().optional().describe(E.LIGHTS.join(", ") + " (PENDANTS = cans plus pendants over the island)"),
+      ...LightOpts,
+      three_way: z.boolean().optional().describe("3-way switches at two doors (default: on when there are two ways in)"),
+      switch_door: z.number().int().optional().describe("Which of the room's doors gets the switch (0 = first along the room's outline from its north-west corner)"),
+      under_cabinet: z.boolean().optional().describe("Under-cabinet lights under the uppers, on their own switch (default: kitchens)"),
+      extra_plugs: z.number().int().optional(), floor_plug: z.boolean().optional(),
+      tv_plug: z.boolean().optional().describe("A TV plug, coax and data at 60\" on the longest wall when no TV is drawn (a drawn TV always gets them behind it)"),
+    },
+    async (a) => runElectrical(a.project, (state) => E.electricalActions(state, a)));
+
+  reg("light_layout", "The Light layout tool in the open app: lights (recessed cans by default) laid out over the room at x, y (inches), or over the area from x, y to x2, y2, " +
+    "by count, rows and columns or spacing, in a pattern; grouped so a tap on one moves them all; switched at the room's door, at most 6 to a switch (split by zone). " +
+    "Doing the same place again replaces what the tool or the one-press electrical put there; lights placed by hand stay. Needs the app open (app_status). " + COORDS,
+    { project: Project, x: Len, y: Len, x2: Len.optional(), y2: Len.optional(), ...LightOpts,
+      fixture: z.string().optional().describe("can6 (default), can4, ceiling, pendant") },
+    async (a) => runElectrical(a.project, (state) => E.lightLayoutActions(state, a)));
+
   reg("command_status", "The answer to a run_actions command that was still waiting or running.",
     { command: z.string() }, async (a) => json(await B.commandStatus(ctx.db, ctx.uid, a.command)));
 
@@ -257,22 +327,41 @@ function buildServer(ctx) {
     style: z.union([z.string(), z.number()]).optional().describe("Cabinets: slab, shaker, raised panel, glass"),
     hardware: z.union([z.string(), z.number()]).optional().describe("Cabinets: knobs, bar pulls, knobs + drawer pulls"),
   };
-  reg("place_symbol", "Places any library symbol (island, appliance, fixture, furniture...) by its exact catalog name, centred at x, y (inches). " +
+  const ShowerOpts = z.object({
+    glass: z.string().optional().describe("door + panel (default), door only, sliding, panel (fixed panel + open entry; walk-ins), curtain"),
+    door_side: z.enum(["left", "right"]).optional().describe("Door end, as you face the shower from outside"),
+    hinge: z.enum(["wall", "panel"]).optional().describe("Door + panel: door hinged on the wall or off the fixed glass panel"),
+    door_width: Len.optional(), curb_height: Len.optional().describe("0 = curbless"), glass_height: Len.optional(),
+    valve_wall: z.enum(["back", "left", "right"]).optional(), valve_height: Len.optional(), head_height: Len.optional(),
+    drain: z.enum(["center", "centre", "linear"]).optional().describe("center, or a linear drain at the back"),
+    tile: z.string().optional().describe("Wall tile pattern: stacked, subway (running bond), herringbone, hexagon"),
+    tile_size: z.string().optional().describe("Wall tile height x length in inches, e.g. 3x6"),
+    tile_up: Len.optional().describe("Tile height on the walls"),
+    niche: z.enum(["back", "left", "right", "none"]).optional(), bench: z.enum(["back", "left", "right", "none"]).optional(),
+  }).optional().describe("Showers library only: its settings; anything left out keeps the shower's default");
+  reg("place_symbol", "Places any library symbol (island, appliance, fixture, furniture, a shower from the Showers library with its settings...) by its exact catalog name, centred at x, y (inches). " +
     "Symbols are drawn back at the top: rotation 0 faces south, 90 west, 180 north, 270 east; the result says which way it faces and which wall it's against. " + COORDS,
-    { project: Project, name: z.string(), x: Len, y: Len, rotation: z.number().optional().describe("Degrees clockwise"), width: Len.optional(), depth: Len.optional(), ...Fronts },
+    { project: Project, name: z.string(), x: Len, y: Len, rotation: z.number().optional().describe("Degrees clockwise"), width: Len.optional(), depth: Len.optional(), ...Fronts, shower: ShowerOpts },
     change("place_symbol", T.placeSymbol));
+
+  reg("place_bath_accessory", "Places a bath accessory on a wall (Dec 1): a towel bar (18, 24, 30 or 36 inches), towel ring, robe hook or toilet paper holder, " +
+    "centred at x, y (inches) against the wall, back to the wall like any symbol (rotation 0 faces south, 90 west, 180 north, 270 east). " +
+    "It shows in the plan and on that wall's elevations at its height to the middle: towel bar 48\", ring 50\", robe hook 70\", paper holder 26\" unless height is given. " + COORDS,
+    { project: Project, kind: z.string().describe("towel bar, towel ring, robe hook, paper holder"), length: Len.optional().describe("A towel bar's length: 18, 24, 30 or 36 (default 24)"),
+      x: Len, y: Len, rotation: z.number().optional().describe("Degrees clockwise"), height: Len.optional().describe("Height off the floor to the middle") },
+    change("place_bath_accessory", BA.placeBathAccessory));
 
   reg("add_label", "Adds text at x, y (top-left, inches).", { project: Project, text: z.string(), x: Len, y: Len, size: Len.optional() },
     change("add_label", T.addLabel));
 
-  reg("edit_element", "Moves, turns, resizes or re-labels one element by id, sets a cabinet's front, style or hardware, or merges symbol properties (e.g. {\"hingeRight\": 1}). " +
+  reg("edit_element", "Moves, turns, resizes or re-labels one element by id, sets a cabinet's front, style or hardware, a shower's settings (shower), or merges symbol properties (e.g. {\"hingeRight\": 1}). " +
     "The result says which way a symbol now faces and which wall it's against.",
     { project: Project, id: z.string(), move_by: z.object({ x: Len.optional(), y: Len.optional() }).optional(), rotation: z.number().optional(),
       width: Len.optional(), depth: Len.optional(),
       length: Len.optional().describe("A wall's length along it, whichever way it runs (width does the same on a wall)"),
       thickness: Len.optional().describe("A wall's thickness (depth does the same on a wall)"),
       keep: z.enum(["north", "south", "east", "west"]).optional().describe("Changing a wall's length: the end that stays put (default: both ends move)"),
-      text: z.string().optional(), properties: z.record(z.string(), z.number()).optional(), ...Fronts,
+      text: z.string().optional(), properties: z.record(z.string(), z.number()).optional(), ...Fronts, shower: ShowerOpts,
       status: z.enum(["existing", "demo", "new"]).optional().describe("A wall's remodel status: existing, demo (the whole wall comes out) or new") },
     change("edit_element", T.editElement));
 
@@ -333,6 +422,7 @@ function buildServer(ctx) {
       island_face: z.enum(["front", "back", "left end", "right end"]).optional(),
       wall_height: Len.optional().describe("Default 8'"), crown: Len.optional().describe("Crown on the uppers, its height"), base_molding: Len.optional().describe("Baseboard height"),
       casing: z.boolean().optional().describe("Door and window casing"),
+      framing: z.boolean().optional().describe("The wall's framing elevation instead: plates, studs on the house layout, jacks, kings, headers, cripples"),
       backsplash: z.object({ from: Len.optional(), to: Len.optional(), pattern: z.enum(["grid", "subway", "herringbone", "hex"]).optional(), size: Len.optional(), length: Len.optional(),
         whole_wall: z.boolean().optional() }).optional().describe("Wall tile: from/to heights (default 36\" to 54\"), only over the counters unless whole_wall") },
     change("add_elevation", T.addElevation));

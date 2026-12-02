@@ -95,7 +95,7 @@ const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
 async function runActions(db, uid, { project, actions, waitMs = 25000 }, opts = {}) {
   const now = opts.now || (() => Date.now());
   const sleep = opts.sleep || sleepMs;
-  checkActions(actions);
+  if (!opts.picture) checkActions(actions);
   const list = await copies(db, uid, now());
   const target = pick(list, project);
   if (!target) {
@@ -142,4 +142,16 @@ async function commandStatus(db, uid, id) {
   return answer(snap.id, { device: d.runBy || "?", project: d.project }, d);
 }
 
-module.exports = { copies, pick, status, listActions, runActions, commandStatus, FRESH_MS, hasActions: () => !!actionsFile };
+/** A picture of the plan or a sheet from the open app (view_picture, Nov 28): a lone Picture action, answered with a PNG. */
+async function picture(db, uid, { project, what = "", maxPx, waitMs = 30000 }, opts = {}) {
+  const args = { what: String(what || "") };
+  if (maxPx) args.maxPx = Number(maxPx);
+  return runActions(db, uid, { project, actions: [{ action: "Picture", args }], waitMs }, { ...opts, picture: true });
+}
+
+/** Beam and post options from the open app's beam engine (beam_options, Nov 28): a lone StructureOptions action; nothing is saved. */
+async function structureOptions(db, uid, { project, args = {}, waitMs = 30000 }, opts = {}) {
+  return runActions(db, uid, { project, actions: [{ action: "StructureOptions", args }], waitMs }, { ...opts, picture: true });
+}
+
+module.exports = { copies, pick, status, listActions, runActions, commandStatus, picture, structureOptions, FRESH_MS, hasActions: () => !!actionsFile };

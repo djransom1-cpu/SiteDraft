@@ -57,6 +57,9 @@ object Mep {
     const val SMOKE_CO = "Smoke/CO Detector"
     const val JBOX = "Junction Box"
     const val THERMOSTAT = "Thermostat"
+    /** Low voltage (Dec 1): a data (network) jack and a TV (coax) jack, as set behind a TV with its plug. */
+    const val DATA = "Data Jack"
+    const val COAX = "TV Coax Jack"
 
     // ---- HVAC ----
     const val REG_4X10 = "Floor Register 4x10"
@@ -111,7 +114,7 @@ object Mep {
 
     val electrical = listOf(DUPLEX, COUNTER, GFCI, WP, OUTLET_240, FLOOR_OUTLET, SWITCH, SWITCH_3, SWITCH_4, DIMMER,
         CEILING_LIGHT, CAN_4, CAN_6, PENDANT, SCONCE, EXTERIOR_LIGHT, UNDER_CABINET, FAN_44, FAN_52, FAN_60, BATH_FAN, BATH_FAN_LIGHT,
-        SMOKE, SMOKE_CO, JBOX, THERMOSTAT)
+        SMOKE, SMOKE_CO, JBOX, THERMOSTAT, DATA, COAX)
     val hvac = listOf(REG_4X10, REG_4X12, WALL_REG_6X12, RETURN_6X14, RETURN_6X30, FURNACE, CONDENSER) + trunks + rounds + fittings
 
     /** The library pages: the kind, then its size (SizedPicker). */
@@ -123,6 +126,7 @@ object Mep {
         PlanSymbols.SizedGroup("Ceiling fans", listOf(FAN_44, FAN_52, FAN_60)),
         PlanSymbols.SizedGroup("Bath fans", listOf(BATH_FAN, BATH_FAN_LIGHT)),
         PlanSymbols.SizedGroup("Detectors", listOf(SMOKE, SMOKE_CO)),
+        PlanSymbols.SizedGroup("Data and TV", listOf(DATA, COAX)),
         PlanSymbols.SizedGroup("Other", listOf(JBOX, THERMOSTAT)),
     )
     val hvacGroups: List<PlanSymbols.SizedGroup> = listOf(
@@ -145,6 +149,7 @@ object Mep {
         put(FAN_44, 44f to 44f); put(FAN_52, 52f to 52f); put(FAN_60, 60f to 60f)
         put(BATH_FAN, 12f to 12f); put(BATH_FAN_LIGHT, 12f to 12f)
         put(SMOKE, 10f to 10f); put(SMOKE_CO, 10f to 10f); put(JBOX, 8f to 8f); put(THERMOSTAT, 8f to 6f)
+        put(DATA, 8f to 8f); put(COAX, 8f to 8f)
         put(REG_4X10, 10f to 4f); put(REG_4X12, 12f to 4f); put(WALL_REG_6X12, 12f to 3f)
         put(RETURN_6X14, 14f to 3f); put(RETURN_6X30, 30f to 3f)
         put(FURNACE, 22f to 30f); put(CONDENSER, 30f to 30f)
@@ -210,7 +215,7 @@ object Mep {
 
     /** On a wall: shows on that wall's interior elevations at its height. */
     fun isWallDevice(name: String) = isOutlet(name) || isSwitch(name) ||
-        name in setOf(SCONCE, EXTERIOR_LIGHT, THERMOSTAT, WALL_REG_6X12, RETURN_6X14, RETURN_6X30, HOSE_BIB, WASHER_BOX, ICE_BOX)
+        name in setOf(SCONCE, EXTERIOR_LIGHT, THERMOSTAT, DATA, COAX, WALL_REG_6X12, RETURN_6X14, RETURN_6X30, HOSE_BIB, WASHER_BOX, ICE_BOX)
 
     /** The panel circuit an electrical device is on (0 = not set). */
     const val CIRCUIT = "circuit"
@@ -221,6 +226,9 @@ object Mep {
 
     /** Height off the floor to the bottom of the box or grille, inches; set per device. */
     const val MOUNT_H = "mountH"
+    /** A plug's box set on its side (Dan: counter outlets are sometimes horizontal): 1 = horizontal. */
+    const val HORIZONTAL = "mepHoriz"
+    fun horizontal(s: DrawingElement.Symbol) = (s.properties[HORIZONTAL] ?: 0f) >= 0.5f
 
     /**
      * Dan's heights (Nov 25): plugs 16" and switches 44" to the bottom of the box, plugs over a counter 40". The rest are
@@ -341,6 +349,11 @@ object Mep {
             name == SMOKE || name == SMOKE_CO -> { ring(Offset.Zero, r * 0.9f); label(if (name == SMOKE) "SD" else "S/CO", Offset.Zero, r * 0.7f) }
             name == JBOX || name == "Junction Box" -> { ring(Offset.Zero, r * 0.8f); label("J", Offset.Zero, r) }
             name == THERMOSTAT -> { ring(Offset(0f, -hh + r), r * 0.9f); label("T", Offset(0f, -hh + r), r) }
+            // Low voltage: the usual triangle off the wall, D for data, TV for coax.
+            name == DATA || name == COAX -> {
+                out += Shower.Part.Poly(listOf(Offset(-hw * 0.8f, -hh), Offset(hw * 0.8f, -hh), Offset(0f, hh * 0.6f)), true, Shower.Ink.LINE)
+                label(if (name == DATA) "D" else "TV", Offset(0f, hh + text * 0.5f), text * 0.8f)
+            }
             // Registers: the face with its vanes along it, the size beside it.
             name.startsWith("Floor Register") || name == "Vent" || name == "Register/Vent" -> {
                 box(-hw, -hh, hw, hh)
@@ -408,17 +421,35 @@ object Mep {
         return out
     }
 
+    /**
+     * The order a switch leg is run (Dan, Nov 28: "one wire to one light, and from that light the other cans are wired"):
+     * the switch [from], then the nearest light, then from each light the nearest one not yet reached.
+     */
+    fun legChain(from: Offset, stops: List<Offset>): List<Offset> {
+        val left = stops.toMutableList()
+        val out = mutableListOf(from)
+        var at = from
+        while (left.isNotEmpty()) {
+            val next = left.minBy { (it - at).getDistanceSquared() }
+            left.remove(next); out += next; at = next
+        }
+        return out
+    }
+
     fun DrawScope.drawMepPlan(s: DrawingElement.Symbol, w: Float, h: Float, inch: Float, lineColor: Color, accentColor: Color, faint: Color, line: Stroke, thin: Stroke,
                               state: CanvasState? = null) {
-        // Switch legs: a dashed arc from the switch to each light or fan it controls (drawn in the switch's own frame).
+        // Switch legs (Dan, Nov 28): wired the way it's run, one leg from the switch to the nearest light, then light to
+        // light, each to the nearest one not yet reached. Dashed arcs, drawn in the switch's own frame.
         if (state != null && isSwitch(s.symbolName)) {
             val legDash = Stroke(width = thin.width, cap = StrokeCap.Butt, pathEffect = PathEffect.dashPathEffect(floatArrayOf(inch * 4f, inch * 2f)))
-            for (leg in state.switchLegs.filter { it.switchId == s.id }) {
-                val d = state.elements.firstOrNull { it.id == leg.deviceId } as? DrawingElement.Symbol ?: continue
-                val end = rotateAbout(d.center, s.center, -s.rotation) - s.center
-                val mid = end / 2f
-                val n = Offset(-end.y, end.x) * 0.2f // the bow, a fifth of the length off to one side
-                drawPath(Path().apply { moveTo(0f, 0f); quadraticTo(mid.x + n.x, mid.y + n.y, end.x, end.y) }, color = lineColor, style = legDash)
+            val stops = state.switchLegs.filter { it.switchId == s.id }
+                .mapNotNull { leg -> (state.elements.firstOrNull { it.id == leg.deviceId } as? DrawingElement.Symbol)?.center }
+            val run = legChain(s.center, stops).map { rotateAbout(it, s.center, -s.rotation) - s.center }
+            for ((a, b) in run.zipWithNext()) {
+                val d = b - a
+                val mid = a + d / 2f
+                val n = Offset(-d.y, d.x) * 0.2f // the bow, a fifth of the length off to one side
+                drawPath(Path().apply { moveTo(a.x, a.y); quadraticTo(mid.x + n.x, mid.y + n.y, b.x, b.y) }, color = lineColor, style = legDash)
             }
         }
         val dashed = Stroke(width = thin.width, cap = StrokeCap.Butt, pathEffect = PathEffect.dashPathEffect(floatArrayOf(inch * 2f, inch * 1.5f)))
@@ -452,6 +483,13 @@ object Mep {
         val bottom = mountIn(s)
         val fh = faceHeightIn(name)
         when {
+            isOutlet(name) && horizontal(s) -> {
+                // Set on its side (Nov 28): the plate 4 1/2" wide x 2 3/4" high, the receptacles side by side.
+                p.rect(xc - fh / 2f * inch, xc + fh / 2f * inch, bottom, bottom + 2.75f, 1.5f)
+                if (name == OUTLET_240) p.circle(xc, bottom + 1.375f, 1f, 1f)
+                else { p.rect(xc - 1.9f * inch, xc - 0.75f * inch, bottom + 0.675f, bottom + 2.075f, 1f); p.rect(xc + 0.75f * inch, xc + 1.9f * inch, bottom + 0.675f, bottom + 2.075f, 1f) }
+                if (name == WP) p.rect(xc - (fh / 2f + 0.5f) * inch, xc + (fh / 2f + 0.5f) * inch, bottom - 0.5f, bottom + 3.25f, 1f)
+            }
             isOutlet(name) -> {
                 // A 2 3/4" x 4 1/2" plate with its two receptacles (one wide one for 240V).
                 p.rect(xc - 1.375f * inch, xc + 1.375f * inch, bottom, bottom + fh, 1.5f)
@@ -465,6 +503,9 @@ object Mep {
                 else p.rect(xc - 0.25f * inch, xc + 0.25f * inch, bottom + 1.7f, bottom + 2.8f, 1f)
             }
             name == THERMOSTAT -> { p.rect(xc - 2f * inch, xc + 2f * inch, bottom, bottom + fh, 1.5f); p.circle(xc, bottom + fh / 2f, 1.2f, 1f) }
+            // A plate with a keystone jack (data) or an F connector (coax).
+            name == DATA -> { p.rect(xc - 1.375f * inch, xc + 1.375f * inch, bottom, bottom + fh, 1.5f); p.rect(xc - 0.4f * inch, xc + 0.4f * inch, bottom + 1.8f, bottom + 2.7f, 1f) }
+            name == COAX -> { p.rect(xc - 1.375f * inch, xc + 1.375f * inch, bottom, bottom + fh, 1.5f); p.circle(xc, bottom + fh / 2f, 0.45f, 1f) }
             name == SCONCE || name == EXTERIOR_LIGHT -> {
                 p.rect(xc - 2.25f * inch, xc + 2.25f * inch, bottom + fh * 0.35f, bottom + fh * 0.65f, 1.5f) // the backplate
                 p.line(xc - 3f * inch, bottom + fh, xc + 3f * inch, bottom + fh, 1.5f)                      // shade

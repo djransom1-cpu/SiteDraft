@@ -397,7 +397,7 @@ object Wings {
         val eaveSide = across == fr.alongX
         val end = when (fr.side) { Porches.Side.LEFT, Porches.Side.TOP -> hr.endA; else -> hr.endB }
         if (!eaveSide && end != RoofEnd.HIP) return null
-        val ov = hr.overhangIn * k
+        val ov = Building.eaveFromFramingIn(state.building, hr.overhangIn) * k
         val half = (fr.pu2 - fr.pu1) / 2f
         fun uv(u: Float, v: Float): Offset { val q = fr.world(u, u, v, v); return Offset(q.left, q.top) }
         // A side in line with a hip end (Dan, Nov 24): that slope is the hip end's plane, framed by this roof's members
@@ -481,7 +481,7 @@ object Wings {
         val grade = ExteriorElevation.gradeIn(s)
         val plate = plateIn(g, s)
         val pitch = pitchOf(g, s) / 12f
-        val ov = hr?.overhangIn ?: 12f
+        val ov = Building.eaveFromFramingIn(s, hr?.overhangIn ?: 12f)
         val eaveZ = plate + (hr?.heelIn ?: 4f) - ov * pitch
         val soffit = eaveZ - 6f
         val endOn = view == gs

@@ -83,7 +83,7 @@ object Shower {
     const val GLASS = "shGlass"         // 0 door + panel, 1 door only, 2 sliding, 3 fixed panel + opening, 4 curtain
     const val DOOR_W = "shDoorW"        // door width, or the opening beside a walk-in panel
     const val DOOR_SIDE = "shDoorSide"  // 0 door/opening at the left end, 1 at the right end
-    const val HINGE_ON = "shHingeOn"    // door + panel: 0 hinged on the wall, 1 hinged off the fixed panel (Dan, Nov 25)
+    const val HINGE_ON = "shHingeOn"    // door + panel: 0 hinged on the wall, 1 hinged off the fixed panel (Dan, Nov 25; default 1 since Nov 28)
     const val CURB_H = "shCurbH"        // 0 = curbless
     const val CURB_W = "shCurbW"
     const val GLASS_H = "shGlassH"
@@ -167,7 +167,7 @@ object Shower {
             GLASS to if (t == Type.WALK_IN) 3f else 0f,
             DOOR_W to 24f,
             DOOR_SIDE to 1f,
-            HINGE_ON to 0f,
+            HINGE_ON to 1f, // off the panel by default (Dan, Nov 28: hinged on the wall the door is in the way of the valve)
             CURB_H to if (t == Type.WALK_IN) 0f else 4f,
             CURB_W to 4.5f,
             GLASS_H to 72f,

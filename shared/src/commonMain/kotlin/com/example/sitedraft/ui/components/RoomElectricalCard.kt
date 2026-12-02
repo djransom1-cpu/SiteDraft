@@ -77,12 +77,16 @@ fun RoomElectricalCard(at: Offset, state: CanvasState, onEvent: (DrawingEvent) -
                     onClick = { set(opts.copy(light = k.name)) }, label = { Text(k.label) })
             }
             if (light == ElectricalCode.LightKind.CANS || light == ElectricalCode.LightKind.PENDANTS) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Cans: ${if (opts.cans > 0) opts.cans.toString() else "spaced to fit"}", Modifier.weight(1f))
-                    OutlinedButton(onClick = { set(opts.copy(cans = (opts.cans.takeIf { it > 0 } ?: 4) - 1).let { if (it.cans < 1) it.copy(cans = 1) else it }) }) { Text("-") }
-                    OutlinedButton(onClick = { set(opts.copy(cans = (opts.cans.takeIf { it > 0 } ?: 4) + 1)) }) { Text("+") }
-                    if (opts.cans > 0) OutlinedButton(onClick = { set(opts.copy(cans = 0)) }) { Text("Auto") }
+                // The cans: pattern, how many or how far apart, and no more than 6 to a switch (Dan, Dec 1).
+                LightSpecControls(opts.lightSpec()) { sp ->
+                    set(opts.copy(pattern = sp.pattern, cans = sp.count, spacingIn = sp.spacingIn, rows = sp.rows, cols = sp.cols, perSwitch = sp.perSwitch))
                 }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Under-cabinet lights (own switch)", Modifier.weight(1f))
+                val on = when (opts.underCab) { 1 -> true; 0 -> false; else -> null }
+                FilterChip(selected = on == null, onClick = { set(opts.copy(underCab = -1)) }, label = { Text("Auto") })
+                Switch(checked = on ?: (room.type == ElectricalCode.RoomType.KITCHEN), onCheckedChange = { set(opts.copy(underCab = if (it) 1 else 0)) }, modifier = Modifier.padding(start = 6.dp))
             }
 
             Text("Switch", style = MaterialTheme.typography.labelLarge)
@@ -116,7 +120,7 @@ fun RoomElectricalCard(at: Offset, state: CanvasState, onEvent: (DrawingEvent) -
                 Switch(checked = opts.floorPlug, onCheckedChange = { set(opts.copy(floorPlug = it)) })
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("TV plug (60\" up)", Modifier.weight(1f))
+                Text("TV plug, coax and data (60\" up; behind a TV drawn in the room)", Modifier.weight(1f))
                 Switch(checked = opts.tvPlug, onCheckedChange = { set(opts.copy(tvPlug = it)) })
             }
             HorizontalDivider()

@@ -207,6 +207,7 @@ object Elevation {
         s.category == PlanSymbols.FIXTURES && s.symbolName in PlanSymbols.counterSinks -> false
         s.symbolName.startsWith("TV") && !s.symbolName.startsWith("TV Stand") -> false
         Mirrors.isMirror(s.symbolName) -> false
+        BathAccessories.isAccessory(s.symbolName) -> false
         else -> true
     }
 
@@ -280,6 +281,7 @@ object Elevation {
     fun endPanelSpan(s: DrawingElement.Symbol, spec: ElevationSpec): Pair<Float, Float> = when {
         PlanSymbols.isUpperCabinet(s) -> upperSpan(s, spec)
         Mirrors.isMirror(s.symbolName) -> Mirrors.span(s)
+        BathAccessories.isAccessory(s.symbolName) -> BathAccessories.span(s)
         PlanSymbols.isVanity(s.symbolName) -> 0f to PlanSymbols.vanityTop(s)
         s.symbolName.startsWith("Pantry") || PlanSymbols.isOvenCabinet(s.symbolName) -> 0f to PlanSymbols.PANTRY_HEIGHT_IN
         Appliances.isFridge(s.symbolName) -> 0f to 70f
@@ -604,14 +606,22 @@ object Elevation {
             line(xTo - 2f * inch, 0f, xTo - 2f * inch, topIn - 1.5f, medium)
         }
 
-        // Wall tile first, so everything in front of it is drawn over it.
-        if (tiled) {
+        // Wall tile, so everything in front of it is drawn over it. Drawn after the paint and wallpaper (Dan, Dec 1:
+        // a painted kitchen wall covered its tile backsplash): the tile goes on over them, and art hangs on top.
+        var tileDrawn = false
+        fun drawTile() {
+            if (tileDrawn || !tiled) return
+            tileDrawn = true
             val top = spec.tileToIn.coerceAtMost(spec.wallHeightIn)
             val pattern = Shower.tilePatterns.getOrElse(spec.tilePattern) { FillPattern.TILE }
-            for ((a, b) in tileSpans(wall, spec, state)) rect(a, b, spec.tileFromIn, top, light, Fill(
-                pattern = pattern, spacing = spec.tileSizeIn.coerceAtLeast(1f) * inch, lineWidth = 0.75f,
-                length = if (spec.tileLengthIn > 0f) spec.tileLengthIn * inch else 0f
-            ))
+            for ((a, b) in tileSpans(wall, spec, state)) {
+                // Solid under the tile lines, so no paint or wallpaper shows between them.
+                if (decor.isNotEmpty()) rect(a, b, spec.tileFromIn, top, light, Fill(pattern = FillPattern.SOLID, color = state.backgroundColor))
+                rect(a, b, spec.tileFromIn, top, light, Fill(
+                    pattern = pattern, spacing = spec.tileSizeIn.coerceAtLeast(1f) * inch, lineWidth = 0.75f,
+                    length = if (spec.tileLengthIn > 0f) spec.tileLengthIn * inch else 0f
+                ))
+            }
         }
         // Frame: floor, ceiling, ends (an island stands free: just its floor line).
         line(0f, 0f, length, 0f, heavy)
@@ -631,6 +641,7 @@ object Elevation {
         // Wallpaper first, then art, so the art hangs on the paper whichever was added first.
         // Paint first (Nov 26), then wallpaper over it, then art on top.
         for (d in decor.sortedBy { when (it.kind) { WallDecor.PAINT -> 0; WallDecor.WALLPAPER -> 1; else -> 2 } }) {
+            if (d.kind != WallDecor.PAINT && d.kind != WallDecor.WALLPAPER) drawTile()
             if (d.kind == WallDecor.PAINT) {
                 // The paint colour over the wall face above any wainscot, its number and name in the top corner.
                 val paint = Color(0xFF000000.toInt() or d.rgb)
@@ -667,6 +678,7 @@ object Elevation {
                 if (f > 0f) rect(x, x + d.widthIn * inch, d.bottomIn, d.bottomIn + d.heightIn, light, Fill())
             }
         }
+        drawTile()
         // Wainscot behind everything standing in front of the wall: it stops at the door casings and runs
         // under the windows whose trim comes below it (Dan's rules, Wainscot).
         if (wainscot != null) {
@@ -1202,6 +1214,8 @@ object Elevation {
                     }
                     // Mirrors (Nov 28). A full mirror over a vanity runs the vanity's width (side-by-side vanities
                     // as one) and sits on its backsplash, unless its own bottom is set.
+                    // Towel bars, rings, hooks and paper holders (Dec 1), at their own height.
+                    BathAccessories.isAccessory(name) -> BathAccessories.drawElevation(item.symbol, from, to, appliancePen)
                     Mirrors.isMirror(name) -> {
                         val under = if (name == Mirrors.VANITY) vanities.filter { overlaps(it, from, to) } else emptyList()
                         val x1 = under.minOfOrNull { it.from } ?: from
