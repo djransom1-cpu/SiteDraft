@@ -23,6 +23,7 @@ const L = require("./layers");
 const X = require("./extras");
 const B = require("./bridge");
 const E = require("./electrical");
+const H = require("./hvac");
 const BA = require("./bath");
 const { buildProvider, OWNER_EMAIL } = require("./oauth");
 
@@ -247,6 +248,19 @@ function buildServer(ctx) {
       lights: z.array(z.string()).optional(), add: z.array(z.string()).optional(), remove: z.array(z.string()).optional(),
       three_way_with: z.string().optional() },
     async (a) => runElectrical(a.project, (state) => E.switchLegActions(state, a)));
+
+  // HVAC (Dan, Dec 2): run by the open app's own code (HvacCode), by his rules of thumb.
+  reg("hvac", "HVAC to code in the open app, on the active floor's mechanical layer, by Dan's rules of thumb (the code sizes by ACCA Manual J/D and gives no count): " +
+    "supply registers = floor sq ft x 1 CFM / 100 CFM each, one in every room first (none in a small reach-in closet, garage or unfinished basement), " +
+    "the extras to the rooms carrying the most air per register, on the floor at outside walls under the windows; a return grille in each bedroom and " +
+    "in the main area, enough to carry the air, on inside walls 84\" up; the furnace (tons = sq ft / sq ft per ton, default 500) at one end of the house, " +
+    "in the basement when there is one, and the AC condenser outside that end. Doing it again replaces what it placed; moved or hand-placed items stay. " +
+    "Giving a setting saves it with the house and lays the floor out again. Needs the app open (app_status).",
+    { project: Project,
+      sqft_per_ton: z.number().optional().describe("Square feet per ton of cooling (default 500; lower for high ceilings)"),
+      cfm_per_sqft: z.number().optional().describe("Supply air per square foot (default 1)"),
+      cfm_per_register: z.number().optional().describe("Air one supply register delivers (default 100)") },
+    async (a) => runElectrical(a.project, (state) => H.hvacActions(state, a)));
 
   reg("command_status", "The answer to a run_actions command that was still waiting or running.",
     { command: z.string() }, async (a) => json(await B.commandStatus(ctx.db, ctx.uid, a.command)));

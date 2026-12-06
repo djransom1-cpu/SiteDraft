@@ -65,11 +65,21 @@ object Mep {
     const val REG_4X10 = "Floor Register 4x10"
     const val REG_4X12 = "Floor Register 4x12"
     const val WALL_REG_6X12 = "Wall Register 6x12"
+    /** In a bath (Dan, Dec 2): no floor register, and never in the tub; a 3x12 register in the vanity's toe kick. */
+    const val TOE_KICK_3X12 = "Toe-Kick Register 3x12"
     const val RETURN_6X14 = "Return Grille 6x14"
     const val RETURN_6X30 = "Return Grille 6x30"
+    /** Taller returns for the main area (Dan, Dec 2: returns are 6" to 12" tall, one or two bays wide). */
+    const val RETURN_12X14 = "Return Grille 12x14"
+    const val RETURN_12X30 = "Return Grille 12x30"
+    /** "Return Grille 12x30" -> 12 (tall) to 30 (wide). */
+    fun grilleSize(name: String): Pair<Float, Float>? =
+        Regex("""^Return Grille (\d+)x(\d+)$""").find(name)?.let { it.groupValues[1].toFloat() to it.groupValues[2].toFloat() }
     const val FURNACE = "Furnace"
     const val CONDENSER = "AC Condenser"
-    val trunks = listOf("Duct Trunk 8x12", "Duct Trunk 8x16", "Duct Trunk 8x20", "Duct Trunk 8x24", "Duct Trunk 10x20", "Duct Trunk 10x24")
+    /** Kept in order of what they carry (sizeFor takes the first that is big enough); 8x30 up for a whole house's main (Dec 2). */
+    val trunks = listOf("Duct Trunk 8x12", "Duct Trunk 8x16", "Duct Trunk 8x20", "Duct Trunk 8x24", "Duct Trunk 10x20", "Duct Trunk 8x30",
+        "Duct Trunk 10x24", "Duct Trunk 10x30", "Duct Trunk 12x30")
     val rounds = listOf("Round Duct 4\"", "Round Duct 5\"", "Round Duct 6\"", "Round Duct 7\"", "Round Duct 8\"", "Round Duct 10\"", "Round Duct 12\"")
 
     // Duct fittings (Nov 27): drawn at the run's size, turned to suit.
@@ -80,7 +90,14 @@ object Mep {
     const val BOOT = "Register Boot"
     const val REDUCER = "Duct Reducer"
     const val END_CAP = "Duct End Cap"
-    val fittings = listOf(ELBOW_90, ELBOW_45, TEE, TAKEOFF, BOOT, REDUCER, END_CAP)
+    /** Dan, Dec 2: a damper in every takeoff, to balance the air room by room. Drawn across the branch near the main. */
+    const val DAMPER = "Volume Damper"
+    val fittings = listOf(ELBOW_90, ELBOW_45, TEE, TAKEOFF, DAMPER, BOOT, REDUCER, END_CAP)
+    /**
+     * A joist bay closed in with sheet metal on the joists' bottoms and used as a return duct (Dan, Dec 2: "main return
+     * duct and panned joist from there"). Stretched along the bay like a duct; 14 1/2" wide between 16" o.c. joists.
+     */
+    const val PANNED_JOIST = "Panned Joist"
 
     // ---- Plumbing rough-in (Nov 27) ----
     val coldLines = listOf("Cold Water 1/2\"", "Cold Water 3/4\"", "Cold Water 1\"")
@@ -115,7 +132,7 @@ object Mep {
     val electrical = listOf(DUPLEX, COUNTER, GFCI, WP, OUTLET_240, FLOOR_OUTLET, SWITCH, SWITCH_3, SWITCH_4, DIMMER,
         CEILING_LIGHT, CAN_4, CAN_6, PENDANT, SCONCE, EXTERIOR_LIGHT, UNDER_CABINET, FAN_44, FAN_52, FAN_60, BATH_FAN, BATH_FAN_LIGHT,
         SMOKE, SMOKE_CO, JBOX, THERMOSTAT, DATA, COAX)
-    val hvac = listOf(REG_4X10, REG_4X12, WALL_REG_6X12, RETURN_6X14, RETURN_6X30, FURNACE, CONDENSER) + trunks + rounds + fittings
+    val hvac = listOf(REG_4X10, REG_4X12, WALL_REG_6X12, TOE_KICK_3X12, RETURN_6X14, RETURN_6X30, RETURN_12X14, RETURN_12X30, FURNACE, CONDENSER) + trunks + rounds + fittings + PANNED_JOIST
 
     /** The library pages: the kind, then its size (SizedPicker). */
     val electricalGroups: List<PlanSymbols.SizedGroup> = listOf(
@@ -132,10 +149,12 @@ object Mep {
     val hvacGroups: List<PlanSymbols.SizedGroup> = listOf(
         PlanSymbols.SizedGroup("Floor registers", listOf(REG_4X10, REG_4X12)),
         PlanSymbols.SizedGroup("Wall registers", listOf(WALL_REG_6X12)),
-        PlanSymbols.SizedGroup("Return grilles", listOf(RETURN_6X14, RETURN_6X30)),
+        PlanSymbols.SizedGroup("Toe-kick registers", listOf(TOE_KICK_3X12)),
+        PlanSymbols.SizedGroup("Return grilles", listOf(RETURN_6X14, RETURN_6X30, RETURN_12X14, RETURN_12X30)),
         PlanSymbols.SizedGroup("Duct trunks", trunks),
         PlanSymbols.SizedGroup("Round ducts", rounds),
         PlanSymbols.SizedGroup("Duct fittings", fittings),
+        PlanSymbols.SizedGroup("Panned joists", listOf(PANNED_JOIST)),
         PlanSymbols.SizedGroup("Equipment", listOf(FURNACE, CONDENSER)),
     )
 
@@ -150,13 +169,14 @@ object Mep {
         put(BATH_FAN, 12f to 12f); put(BATH_FAN_LIGHT, 12f to 12f)
         put(SMOKE, 10f to 10f); put(SMOKE_CO, 10f to 10f); put(JBOX, 8f to 8f); put(THERMOSTAT, 8f to 6f)
         put(DATA, 8f to 8f); put(COAX, 8f to 8f)
-        put(REG_4X10, 10f to 4f); put(REG_4X12, 12f to 4f); put(WALL_REG_6X12, 12f to 3f)
-        put(RETURN_6X14, 14f to 3f); put(RETURN_6X30, 30f to 3f)
+        put(REG_4X10, 10f to 4f); put(REG_4X12, 12f to 4f); put(WALL_REG_6X12, 12f to 3f); put(TOE_KICK_3X12, 12f to 3f)
+        put(RETURN_6X14, 14f to 3f); put(RETURN_6X30, 30f to 3f); put(RETURN_12X14, 14f to 3f); put(RETURN_12X30, 30f to 3f)
         put(FURNACE, 22f to 30f); put(CONDENSER, 30f to 30f)
         for (n in trunks) { val (a, b) = trunkSize(n)!!; put(n, 120f to b.coerceAtLeast(a)) }
         for (n in rounds) put(n, 120f to roundSize(n)!!)
         put(ELBOW_90, 12f to 12f); put(ELBOW_45, 12f to 12f); put(TEE, 24f to 12f); put(TAKEOFF, 8f to 8f)
         put(BOOT, 12f to 8f); put(REDUCER, 12f to 12f); put(END_CAP, 4f to 12f)
+        put(DAMPER, 4f to 8f); put(PANNED_JOIST, 120f to 14.5f)
         for (n in pipes) put(n, 120f to 3f)
         put(CLEANOUT, 6f to 6f); put(FLOOR_DRAIN, 6f to 6f); put(HOSE_BIB, 8f to 4f); put(SHUTOFF, 8f to 6f); put(METER, 10f to 8f)
         put(VTR, 6f to 6f); put(WASHER_BOX, 10f to 4f); put(ICE_BOX, 8f to 4f); put(SUMP, 18f to 18f); put(GAS_STUB, 6f to 6f)
@@ -254,7 +274,8 @@ object Mep {
         isOutlet(name) || isSwitch(name) -> 4.5f
         name == THERMOSTAT -> 4f
         name == SCONCE || name == EXTERIOR_LIGHT -> 9f
-        name == WALL_REG_6X12 || name.startsWith("Return Grille") -> 6f
+        name.startsWith("Return Grille") -> grilleSize(name)?.first ?: 6f
+        name == WALL_REG_6X12 -> 6f
         name == WASHER_BOX -> 9f
         name == ICE_BOX -> 7f
         name == HOSE_BIB -> 3f
@@ -360,14 +381,30 @@ object Mep {
                 for (k in 1..3) { val y = -hh + h * k / 4f; line(Offset(-hw + inch, y), Offset(hw - inch, y), Shower.Ink.THIN) }
                 label(name.substringAfterLast(' '), Offset(0f, hh + text * 0.7f), text * 0.8f)
             }
+            name == TOE_KICK_3X12 -> {
+                box(-hw, -hh, hw, hh, Shower.Ink.DASHED)
+                for (k in 1..2) { val y = -hh + h * k / 3f; line(Offset(-hw + inch, y), Offset(hw - inch, y), Shower.Ink.THIN) }
+                label("TK 3x12", Offset(0f, hh + text * 0.7f), text * 0.8f)
+            }
             name == WALL_REG_6X12 -> { box(-hw, -hh, hw, hh); line(Offset(-hw, -hh), Offset(hw, hh), Shower.Ink.THIN); label("6x12", Offset(0f, hh + text * 0.7f), text * 0.8f) }
             name.startsWith("Return Grille") -> {
                 box(-hw, -hh, hw, hh)
                 line(Offset(-hw, -hh), Offset(hw, hh), Shower.Ink.THIN); line(Offset(-hw, hh), Offset(hw, -hh), Shower.Ink.THIN)
                 label("RA " + name.substringAfterLast(' '), Offset(0f, hh + text * 0.7f), text * 0.8f)
             }
-            name == FURNACE -> { box(-hw, -hh, hw, hh); line(Offset(-hw, -hh), Offset(hw, hh), Shower.Ink.THIN); label("FURN", Offset.Zero, text) }
-            name == CONDENSER || name == "AC Unit" -> { box(-hw, -hh, hw, hh); ring(Offset.Zero, r * 0.8f, Shower.Ink.THIN); label("AC", Offset.Zero, text) }
+            name == FURNACE -> {
+                // In the basement under this floor (HvacCode, Dec 2): dashed, marked BSMT.
+                val below = (s.properties[HvacCode.BELOW] ?: 0f) >= 0.5f
+                val ink = if (below) Shower.Ink.DASHED else Shower.Ink.LINE
+                box(-hw, -hh, hw, hh, ink); line(Offset(-hw, -hh), Offset(hw, hh), Shower.Ink.THIN)
+                label("FURN", Offset(0f, -text * 0.5f), text)
+                val tons = s.properties[HvacCode.TONS]?.takeIf { it > 0f }?.let { HvacCode.fmtTons(it) + " TON" }
+                listOfNotNull(tons, if (below) "BSMT" else null).joinToString(" ").takeIf { it.isNotEmpty() }?.let { label(it, Offset(0f, text * 0.7f), text * 0.7f) }
+            }
+            name == CONDENSER || name == "AC Unit" -> {
+                box(-hw, -hh, hw, hh); ring(Offset.Zero, r * 0.8f, Shower.Ink.THIN); label("AC", Offset.Zero, text)
+                s.properties[HvacCode.TONS]?.takeIf { it > 0f }?.let { label(HvacCode.fmtTons(it) + " TON", Offset(0f, hh + text * 0.7f), text * 0.75f) }
+            }
             // Ducts: the trunk's two sides with its size; a round run its two sides, a centre line and its diameter.
             trunkSize(name) != null -> {
                 box(-hw, -hh, hw, hh)
@@ -387,10 +424,26 @@ object Mep {
             }
             name == ELBOW_45 -> { line(Offset(-hw, hh), Offset(hw, -hh)); line(Offset(-hw, hh * 0.2f), Offset(hw * 0.2f, -hh)); line(Offset(-hw, hh), Offset(-hw, hh * 0.2f)) }
             name == TEE -> { box(-hw, -hh, hw, hh * 0.2f); box(-hw * 0.3f, hh * 0.2f, hw * 0.3f, hh) }
-            name == TAKEOFF -> { ring(Offset.Zero, r * 0.8f); line(Offset(-r * 0.8f, 0f), Offset(r * 0.8f, 0f), Shower.Ink.THIN) }
+            // A takeoff; one off the top of the main (a branch going over the beam) is marked TOP.
+            name == TAKEOFF -> {
+                ring(Offset.Zero, r * 0.8f); line(Offset(-r * 0.8f, 0f), Offset(r * 0.8f, 0f), Shower.Ink.THIN)
+                if ((s.properties[HvacDucts.TOP_TAKEOFF] ?: 0f) >= 0.5f) label("TOP", Offset(r * 0.8f + text * 0.9f, 0f), text * 0.6f)
+            }
             name == BOOT -> { box(-hw, -hh, hw, hh); line(Offset(-hw, -hh), Offset(0f, hh), Shower.Ink.THIN); line(Offset(hw, -hh), Offset(0f, hh), Shower.Ink.THIN) }
             name == REDUCER -> { out += Shower.Part.Poly(listOf(Offset(-hw, -hh), Offset(hw, -hh * 0.5f), Offset(hw, hh * 0.5f), Offset(-hw, hh)), true, Shower.Ink.LINE) }
             name == END_CAP -> { box(-hw, -hh, hw, hh); line(Offset(-hw, -hh), Offset(hw, hh), Shower.Ink.THIN) }
+            // A damper: the blade across the duct, its handle sticking out one side, "VD".
+            name == DAMPER -> {
+                line(Offset(0f, -hh), Offset(0f, hh))
+                line(Offset(0f, -hh), Offset(0f, -hh - inch * 2.5f), Shower.Ink.THIN)
+                ring(Offset(0f, -hh - inch * 3.2f), inch * 0.7f, Shower.Ink.THIN)
+                label("VD", Offset(0f, hh + text * 0.6f), text * 0.7f)
+            }
+            // A panned joist bay: dashed (it is up in the joists), its sides and "PANNED RA".
+            name == PANNED_JOIST -> {
+                box(-hw, -hh, hw, hh, Shower.Ink.DASHED)
+                label("PANNED RA", Offset.Zero, min(text * 0.8f, h * 0.45f))
+            }
             // Pipes: one line along the run, dashed for vents, its service and size written on it.
             isPipe(name) -> {
                 val ink = if (name.startsWith("Vent")) Shower.Ink.DASHED else Shower.Ink.LINE

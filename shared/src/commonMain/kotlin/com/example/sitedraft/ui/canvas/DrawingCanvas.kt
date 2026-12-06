@@ -1083,7 +1083,7 @@ internal fun DrawScope.drawElement(element: DrawingElement, isSelected: Boolean 
         } // End of rotate block
 
         // Move handles (Vertices/KeyPoints) drawn in WORLD SPACE (outside rotation block)
-        if (state.currentTool == DrawingTool.MOVE || state.currentTool == DrawingTool.MOVE_PRECISE) {
+        if (state.currentTool == DrawingTool.MOVE || state.currentTool == DrawingTool.MOVE_PRECISE || state.currentTool == DrawingTool.COPY_PRECISE) {
             getElementKeyPoints(element).forEach { pt ->
                 val isFromPoint = state.preciseMoveFromPoint != null && (pt - state.preciseMoveFromPoint).getDistance() < 1f / state.zoom
                 // For thin objects like lumber, reduce handle size if they overlap

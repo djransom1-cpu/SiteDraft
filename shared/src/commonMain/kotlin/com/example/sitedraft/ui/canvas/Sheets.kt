@@ -37,7 +37,9 @@ enum class SheetViewKind { PLAN, ELEVATION,
     /** The schedules by trade (TradeSchedules, Nov 26): trim, cabinets and countertops, appliances, plumbing fixtures. */
     TRIM_SCHEDULE, CABINET_SCHEDULE, APPLIANCE_SCHEDULE, PLUMBING_SCHEDULE,
     /** Light fixtures and fans by type (Nov 28). */
-    LIGHTING_SCHEDULE }
+    LIGHTING_SCHEDULE,
+    /** The M-0 sheet (Dan, Dec 2): the air by room, the equipment and mains, the mechanical notes (HvacSchedules). */
+    HVAC_AIR_SCHEDULE, HVAC_EQUIPMENT_SCHEDULE, HVAC_NOTES }
 
 /** One view on a sheet. [xIn], [yIn]: the view's centre on the paper, inches from the sheet's top-left corner. */
 @Serializable
@@ -158,7 +160,7 @@ object Sheets {
         SheetViewKind.DOOR_SCHEDULE, SheetViewKind.WINDOW_SCHEDULE, SheetViewKind.STRUCTURAL_CALCS,
         SheetViewKind.SHEET_INDEX, SheetViewKind.PROJECT_DATA, SheetViewKind.LEGEND, SheetViewKind.GENERAL_NOTES, SheetViewKind.COVER_TITLE, SheetViewKind.PAINT_SCHEDULE, SheetViewKind.FINISH_SCHEDULE,
         SheetViewKind.TRIM_SCHEDULE, SheetViewKind.CABINET_SCHEDULE, SheetViewKind.APPLIANCE_SCHEDULE, SheetViewKind.PLUMBING_SCHEDULE,
-        SheetViewKind.LIGHTING_SCHEDULE -> emptyList()
+        SheetViewKind.LIGHTING_SCHEDULE, SheetViewKind.HVAC_AIR_SCHEDULE, SheetViewKind.HVAC_EQUIPMENT_SCHEDULE, SheetViewKind.HVAC_NOTES -> emptyList()
     }
 
     /** The schedule a view is, if it is one. */
@@ -256,6 +258,16 @@ object Sheets {
             }
             val mep = setOf(LayerTrade.ELECTRICAL, LayerTrade.MECHANICAL, LayerTrade.PLUMBING)
             out += title to on.filter { it.trade !in mep }.map { it.id }
+            // The duct plan (Dan, Dec 2: "duct layout shown in basement"): the foundation, the first floor's joists and
+            // beam over it, and the ductwork, so the branches can be seen lined up with the joists.
+            if (level.kind == LevelKind.FOUNDATION) {
+                on.filter { it.trade == LayerTrade.MECHANICAL }.takeIf { it.isNotEmpty() }?.let { ducts ->
+                    val over = layers.filter { it.trade == LayerTrade.FLOOR_STRUCTURAL && it.levelId == Building.framingId(1) }
+                    out += (if (state.building.foundation == FoundationType.BASEMENT) "Basement duct plan" else "Crawl space duct plan") to
+                        (on.filter { it.trade !in mep } + over + ducts).map { it.id }
+                }
+                continue
+            }
             // Electrical, mechanical and plumbing plans: the floor plan with that trade over it (Nov 27).
             val plan = on.filter { it.trade == LayerTrade.FLOOR_PLAN }.map { it.id }
             for ((trade, word) in listOf(LayerTrade.ELECTRICAL to "electrical", LayerTrade.MECHANICAL to "mechanical", LayerTrade.PLUMBING to "plumbing"))
@@ -304,6 +316,10 @@ object Sheets {
         SheetViewKind.APPLIANCE_SCHEDULE -> Slot("A", 804)
         SheetViewKind.PLUMBING_SCHEDULE -> Slot("A", 805)
         SheetViewKind.LIGHTING_SCHEDULE -> Slot("A", 806)
+        // M-0 (Dan, Dec 2): the mechanical notes and schedules first, then the basement duct plan, then each floor's.
+        SheetViewKind.HVAC_NOTES -> Slot("M", 0)
+        SheetViewKind.HVAC_AIR_SCHEDULE -> Slot("M", 1)
+        SheetViewKind.HVAC_EQUIPMENT_SCHEDULE -> Slot("M", 2)
         SheetViewKind.DOOR_SCHEDULE -> Slot("A", 700)
         SheetViewKind.WINDOW_SCHEDULE -> Slot("A", 701)
         SheetViewKind.ELEVATION -> {
@@ -323,7 +339,8 @@ object Sheets {
                     Slot("S", 100 + floorNo(shown.firstOrNull { it.trade == LayerTrade.FLOOR_STRUCTURAL }?.levelId))
                 shown.all { it.trade in setOf(LayerTrade.FOUNDATION, LayerTrade.FLOOR_STRUCTURAL, LayerTrade.ROOF_STRUCTURAL) } -> Slot("S", 300)
                 shown.any { it.trade == LayerTrade.ELECTRICAL } -> Slot("E", 100 + floorNo(shown.first { it.trade == LayerTrade.ELECTRICAL }.levelId))
-                shown.any { it.trade == LayerTrade.MECHANICAL } -> Slot("M", 100 + floorNo(shown.first { it.trade == LayerTrade.MECHANICAL }.levelId))
+                shown.any { it.trade == LayerTrade.MECHANICAL } -> shown.first { it.trade == LayerTrade.MECHANICAL }.levelId.let { lv ->
+                    if (lv != null && !lv.startsWith("floor")) Slot("M", 50) else Slot("M", 100 + floorNo(lv)) }
                 shown.any { it.trade == LayerTrade.PLUMBING } -> Slot("P", 100 + floorNo(shown.first { it.trade == LayerTrade.PLUMBING }.levelId))
                 else -> {
                     val level = shown.firstOrNull { it.trade == LayerTrade.FLOOR_PLAN || it.trade == LayerTrade.CABINETS || it.trade == LayerTrade.FURNITURE }?.levelId
@@ -376,7 +393,8 @@ object Sheets {
         val out = mutableListOf<SheetLayout>()
         for ((series, group) in order.groupBy { slots.getValue(it.id).series }) {
             val taken = group.filter { it.numberManual }.mapNotNull { numberIn(series, it.number) }.toSet()
-            var n = 1
+            // The M series starts at M-0 when it has its notes sheet (Dan, Dec 2: "M-0 would be notes").
+            var n = if (series == "M" && group.any { slots.getValue(it.id).rank < 50 }) 0 else 1
             for (sh in group) {
                 if (sh.numberManual) { out += sh; continue }
                 while (n in taken) n++

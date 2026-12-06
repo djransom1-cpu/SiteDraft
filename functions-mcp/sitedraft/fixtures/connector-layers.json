@@ -4,7 +4,7 @@
     "elements": [
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "6cc98dd9-4544-4976-b367-71f6546791ca",
+            "id": "27f2c25a-f374-4227-863b-dc0ef746398e",
             "symbolName": "8\" Block Wall",
             "category": "Walls",
             "center": "750.0,15.8854",
@@ -19,7 +19,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "384df5b8-c395-48ca-8dca-37dfb6e03d87",
+            "id": "b76566ae-61a0-4cd8-8df1-d1e419f86fba",
             "symbolName": "8\" Block Wall",
             "category": "Walls",
             "center": "1484.1146,600.0",
@@ -34,7 +34,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "42ce4008-6e6d-43c3-be7c-511de3ba4fbd",
+            "id": "e07d4b0b-8048-4281-8cad-2d873dcfc70a",
             "symbolName": "8\" Block Wall",
             "category": "Walls",
             "center": "750.0,1184.1146",
@@ -49,7 +49,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "64de600c-8e98-4700-bcae-ddf823cd0442",
+            "id": "8e6bb0e4-e2d6-44ce-b232-8cd87c6dcf2c",
             "symbolName": "8\" Block Wall",
             "category": "Walls",
             "center": "15.8854,600.0",
@@ -64,7 +64,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "fcdac907-f161-4ac3-8f80-1ff96178c529",
+            "id": "2975c223-4035-40cb-b78d-ec4e948203c5",
             "symbolName": "Base 24\"",
             "category": "Cabinets",
             "center": "416.6667,416.6667",
@@ -78,7 +78,7 @@
         },
         {
             "type": "com.example.sitedraft.ui.canvas.DrawingElement.Symbol",
-            "id": "35de0ebf-41ae-4bc4-9a83-d450c7f0ce79",
+            "id": "32fef021-ae49-4192-a114-ce1bca900648",
             "symbolName": "2x4 Wall",
             "category": "Walls",
             "center": "2083.3333,2083.3333",
@@ -88,7 +88,7 @@
                 "widthInches": 48,
                 "depthInches": 4.5
             },
-            "layerId": "custom-308b430b"
+            "layerId": "custom-020fec31"
         }
     ],
     "layers": [
@@ -96,6 +96,12 @@
             "id": "foundation",
             "name": "Foundation and foundation walls",
             "trade": "FOUNDATION",
+            "levelId": "foundation"
+        },
+        {
+            "id": "foundation-mechanical",
+            "name": "Basement ductwork",
+            "trade": "MECHANICAL",
             "levelId": "foundation"
         },
         {
@@ -206,7 +212,7 @@
             "visible": false
         },
         {
-            "id": "custom-308b430b",
+            "id": "custom-020fec31",
             "name": "Electrical",
             "trade": "CUSTOM",
             "levelId": "floor1"

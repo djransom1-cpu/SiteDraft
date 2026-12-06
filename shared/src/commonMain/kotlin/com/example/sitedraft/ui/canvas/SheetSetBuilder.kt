@@ -14,7 +14,9 @@ object SheetSetBuilder {
         COVER("Cover, legend and symbols"), NOTES("General notes"), SITE("Site plan"), FOUNDATION("Foundation plan"),
         FRAMING("Floor framing plans"), ROOF_FRAMING("Roof framing plan"), SECTION("Wall section and structural calcs"),
         DETAILS("Details"), FLOOR_PLANS("Floor plans"), ROOF_PLAN("Roof plan"), EXTERIOR("Exterior elevations"),
-        INTERIOR("Interior elevations"), SCHEDULES_A("Door, window and finish schedules"), SCHEDULES_B("Cabinet, appliance and fixture schedules")
+        INTERIOR("Interior elevations"), SCHEDULES_A("Door, window and finish schedules"), SCHEDULES_B("Cabinet, appliance and fixture schedules"),
+        /** Dan, Dec 2: M-0 notes and schedules, M-1 the basement duct plan, then each floor's mechanical plan. */
+        MECHANICAL("Mechanical (HVAC) sheets")
     }
 
     /** Who the job is for (Dan, Nov 28), each with its starting checklist; editable per project. */
@@ -59,7 +61,7 @@ object SheetSetBuilder {
         val lv = state.levels
         group = Group.FOUNDATION
         lv.filter { it.kind == LevelKind.FOUNDATION }.forEach { l ->
-            val ls = onLevel(l.id)
+            val ls = onLevel(l.id) { it.trade != LayerTrade.MECHANICAL }
             if (has(ls)) sheet("Foundation Plan", listOf(plan("Foundation Plan", ls))) else if (group in on) notMade += "foundation plan (not built yet)"
         }
         group = Group.FRAMING
@@ -103,6 +105,25 @@ object SheetSetBuilder {
             SheetView(kind = SheetViewKind.ELEVATION, elementId = v.id, title = label.substringBefore(" ("), scale = PrintScale.HALF)
         })
 
+        // Mechanical (Dan, Dec 2): only once HVAC is drawn.
+        group = Group.MECHANICAL
+        val mech = layers.filter { it.trade == LayerTrade.MECHANICAL }
+        if (has(mech)) {
+            sheet("Mechanical Notes and Schedules", listOf(
+                SheetView(kind = SheetViewKind.HVAC_NOTES, title = "Mechanical Notes"),
+                SheetView(kind = SheetViewKind.HVAC_AIR_SCHEDULE, title = "Air Distribution Schedule"),
+                SheetView(kind = SheetViewKind.HVAC_EQUIPMENT_SCHEDULE, title = "Equipment Schedule")))
+            Sheets.planChoices(state).filter { (label, ids) -> label.endsWith("duct plan") && ids != null }.forEach { (label, ids) ->
+                val ls = layers.filter { it.id in ids!! }
+                if (has(ls.filter { it.trade == LayerTrade.MECHANICAL })) sheet(label.titleCase(), listOf(plan(label.titleCase(), ls)))
+            }
+            lv.filter { it.kind == LevelKind.FLOOR }.forEach { l ->
+                val m = onLevel(l.id) { it.trade == LayerTrade.MECHANICAL }
+                val t = "${l.name} Mechanical Plan"
+                if (has(m)) sheet(t, listOf(plan(t, onLevel(l.id) { it.trade == LayerTrade.FLOOR_PLAN } + m)))
+            }
+        } else if (group in on) notMade += "mechanical sheets (no HVAC yet: Library > HVAC to code)"
+
         // Lay each new sheet out, after the ones already there; then the two schedule sheets.
         val before = state.sheets
         var sheets = before
@@ -112,6 +133,7 @@ object SheetSetBuilder {
             val series = when {
                 title.startsWith("Cover") || title.startsWith("General Notes") -> "T"
                 title.startsWith("Site") -> "C"
+                title.contains("Mechanical") || title.contains("Duct") -> "M"
                 title.contains("Foundation") || title.contains("Framing") || title.contains("Section") || title == "Details" -> "S"
                 else -> "A"
             }
@@ -124,3 +146,5 @@ object SheetSetBuilder {
         return Result(Sheets.renumbered(sheets, state), added, notMade)
     }
 }
+
+private fun String.titleCase() = split(' ').joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }

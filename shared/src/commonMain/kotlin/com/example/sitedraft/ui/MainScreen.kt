@@ -8,6 +8,7 @@ import androidx.compose.animation.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -59,11 +60,13 @@ fun MainScreen(
     val isExpanded = windowWidthDp >= 600.dp
     val importer = rememberFileImporter()
 
-    val isMoveToolActive = state.currentTool == DrawingTool.MOVE || state.currentTool == DrawingTool.MOVE_PRECISE
+    val isMoveToolActive = state.currentTool == DrawingTool.MOVE || state.currentTool == DrawingTool.MOVE_PRECISE || state.currentTool == DrawingTool.COPY_PRECISE
     // Context cards (Dan, Nov 27): tapping a symbol opens its small card by the item; All settings opens the full panel.
     var fullProperties by remember { mutableStateOf(false) }
     // Where the card was dragged to (screen px); once moved it stays there for the next items too.
     var cardPinned by remember { mutableStateOf<Offset?>(null) }
+    // The AutoCAD tools panel (Dec 5), opened from the card or the action bar.
+    var showEditTools by remember { mutableStateOf(false) }
     LaunchedEffect(state.selectedElementId) { fullProperties = false }
     val selectedElement = state.elements.find { it.id == state.selectedElementId }
     val selectedSymbol = selectedElement as? DrawingElement.Symbol
@@ -470,7 +473,8 @@ fun MainScreen(
                             val onCardDrag: (Offset) -> Unit = { d -> cardPinned = Offset(clampX(pos.x + d.x), clampY(pos.y + d.y)) }
                             if (selectedSymbol != null) ContextCard(
                                 element = selectedSymbol, state = state, onEvent = viewModel::onEvent,
-                                onAllSettings = { fullProperties = true }, onDrag = onCardDrag, modifier = cardModifier
+                                onAllSettings = { fullProperties = true }, onDrag = onCardDrag, modifier = cardModifier,
+                                onEditTools = { showEditTools = !showEditTools }
                             ) else if (selectedHatch != null) HatchCard(
                                 hatch = selectedHatch, state = state, onEvent = viewModel::onEvent, onDrag = onCardDrag, modifier = cardModifier
                             )
@@ -539,6 +543,7 @@ fun MainScreen(
                                 explodeCandidate is DrawingElement.ElevationView,
                             canGroup = state.selectedElementIds.size > 1 && !state.selectionIsOneGroup(),
                             canUngroup = state.selectionHasGroup(),
+                            onEditTools = { showEditTools = !showEditTools },
                             onEvent = viewModel::onEvent,
                             onClose = { viewModel.onEvent(DrawingEvent.DeselectElement) },
                             modifier = Modifier
@@ -550,6 +555,25 @@ fun MainScreen(
                                 // touching at rest.
                                 .padding(bottom = 150.dp)
                         )
+                    }
+
+                    // AutoCAD tools (Dec 5): on the left, over the drawing, while something is selected (or Match is on).
+                    val hasSelection = state.selectedElementId != null || state.selectedElementIds.isNotEmpty()
+                    if (showEditTools && currentNav == "Drawing" && (hasSelection || state.currentTool == DrawingTool.MATCH)) {
+                        androidx.compose.material3.Surface(
+                            modifier = Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(start = 12.dp, top = 72.dp)
+                                .width(300.dp).heightIn(max = 560.dp),
+                            shape = MaterialTheme.shapes.large, shadowElevation = 10.dp, tonalElevation = 2.dp,
+                            color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface
+                        ) {
+                            Column(Modifier.padding(12.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("AutoCAD tools", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                                    IconButton(onClick = { showEditTools = false }) { Icon(Icons.Default.Close, contentDescription = "Close") }
+                                }
+                                com.example.sitedraft.ui.components.EditToolsPanel(state, viewModel::onEvent)
+                            }
+                        }
                     }
 
                     // After a Move drag: "make it exactly ___" (Nov 27).

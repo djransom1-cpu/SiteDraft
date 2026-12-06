@@ -124,7 +124,8 @@ object PlanSymbols {
         "Door 5'-0\" Double", "Door 5'-4\" Double", "Door 6'-0\" Double",
         "Door 3'-0\" Barn", "Door 3'-6\" Barn", "Door 4'-0\" Barn", "Door 6'-0\" Barn Bi-parting",
         "Opening 2'-6\"", "Opening 3'-0\"", "Opening 4'-0\"", "Opening 6'-0\"",
-        "Window 3'-0\"", "Window 4'-0\"", "Window 6'-0\""
+        "Window 3'-0\"", "Window 4'-0\"", "Window 6'-0\"",
+        "Window Bay 6'-0\"", "Window Bay 8'-0\"", "Window Bay 10'-0\""
     )
     /**
      * A kind of thing picked first, then its size (Dan, Nov 27: the doors list got too long). [sizes] are the library
@@ -147,7 +148,8 @@ object PlanSymbols {
             SizedGroup("Pocket door", pick { isPocketDoor(it) }),
             SizedGroup("Sliding door", pick { isSlidingDoor(it) }),
             SizedGroup("Cased opening", pick { isOpening(it) }),
-            SizedGroup("Window", pick { isWindow(it) }),
+            SizedGroup("Window", pick { isWindow(it) && !isBay(it) }),
+            SizedGroup("Bay window", pick { isBay(it) }),
         ).filter { it.sizes.isNotEmpty() }
     }
 
@@ -242,6 +244,10 @@ object PlanSymbols {
         "Window 3'-0\"" to Pair(36f, WINDOW_DEPTH_IN),
         "Window 4'-0\"" to Pair(48f, WINDOW_DEPTH_IN),
         "Window 6'-0\"" to Pair(72f, WINDOW_DEPTH_IN),
+        // A bay window (Dec 5): the footprint is the opening in the wall; the bay itself is drawn outside it.
+        "Window Bay 6'-0\"" to Pair(72f, WINDOW_DEPTH_IN),
+        "Window Bay 8'-0\"" to Pair(96f, WINDOW_DEPTH_IN),
+        "Window Bay 10'-0\"" to Pair(120f, WINDOW_DEPTH_IN),
         // Walls: studs plus 1/2" drywall each face; "Framing" is the bare studs.
         "2x4 Wall" to Pair(DEFAULT_WALL_LENGTH_IN, 4.5f),
         "2x6 Wall" to Pair(DEFAULT_WALL_LENGTH_IN, 6.5f),
@@ -376,6 +382,60 @@ object PlanSymbols {
     fun isPocketDoor(name: String) = name.startsWith("Pocket Door")
     fun pocketRight(symbol: DrawingElement.Symbol) = hingeRight(symbol)
     fun isWindow(name: String) = name.startsWith("Window ")
+
+    /**
+     * Bay windows (Dan, Nov 19; built Dec 5). Both kinds he asked for: a FACTORY unit set in the wall opening as one
+     * piece, and a FRAMED bay, a bump-out framed in with three windows set in it. The symbol is the opening in the
+     * wall (its width = the opening); the bay is drawn outside, its sides at [bayAngle] to the wall (45, or 30),
+     * sticking out [bayProjectionIn] past the outside face. The centre and side widths follow from those.
+     */
+    fun isBay(name: String) = name.startsWith("Window Bay")
+    const val PROP_BAY_FRAMED = "bayFramed"     // 1 = framed bay (bump-out), unset/0 = factory unit
+    const val PROP_BAY_ANGLE = "bayAngle"       // degrees from the wall line; 45 unless set
+    const val PROP_BAY_PROJ_IN = "bayProjIn"    // how far it sticks out past the wall's outside face, inches
+    /** Which way it sticks out: 1 = south (horizontal wall) / east (vertical wall), 0 = north / west; unset = away from the room. */
+    const val PROP_BAY_OUT = "bayOut"
+    val bayAngles = listOf(45f, 30f)
+    fun bayFramed(e: DrawingElement.Symbol) = (e.properties[PROP_BAY_FRAMED] ?: 0f) >= 0.5f
+    fun bayAngle(e: DrawingElement.Symbol) = e.properties[PROP_BAY_ANGLE]?.takeIf { it in 15f..75f } ?: 45f
+    fun bayProjectionIn(e: DrawingElement.Symbol) =
+        e.properties[PROP_BAY_PROJ_IN]?.takeIf { it > 0f } ?: if (bayFramed(e)) 24f else 16f
+
+    /** A bay's shape for an opening [widthIn] wide: the run of each side along the wall, the front width, the projection (cut back so the front stays at least 12"). */
+    data class BayShape(val sideRunIn: Float, val frontIn: Float, val projectionIn: Float, val sideIn: Float)
+    fun bayShape(widthIn: Float, angleDeg: Float, projectionIn: Float): BayShape {
+        val tan = kotlin.math.tan(angleDeg * kotlin.math.PI.toFloat() / 180f)
+        var proj = projectionIn
+        var run = proj / tan
+        if (widthIn - 2f * run < 12f) { run = ((widthIn - 12f) / 2f).coerceAtLeast(0f); proj = run * tan }
+        val side = kotlin.math.sqrt(run * run + proj * proj)
+        return BayShape(run, widthIn - 2f * run, proj, side)
+    }
+    fun bayShape(e: DrawingElement.Symbol, state: CanvasState): BayShape {
+        val inch = state.inchesToPx(1f)
+        val widthIn = max(e.size.width, e.size.height) / inch
+        return bayShape(widthIn, bayAngle(e), bayProjectionIn(e))
+    }
+
+    /**
+     * True when the bay sticks out to the south (horizontal wall) or east (vertical wall). Set on the card; unset, it
+     * goes out the side with no room behind it (probing 12" each side of the wall), else north / west.
+     */
+    fun bayOutPositive(e: DrawingElement.Symbol, state: CanvasState): Boolean {
+        e.properties[PROP_BAY_OUT]?.let { return it >= 0.5f }
+        val inch = state.inchesToPx(1f)
+        val horizontal = e.size.width >= e.size.height
+        val d = min(e.size.width, e.size.height) / 2f + 12f * inch
+        val plus = if (horizontal) Offset(e.center.x, e.center.y + d) else Offset(e.center.x + d, e.center.y)
+        val minus = if (horizontal) Offset(e.center.x, e.center.y - d) else Offset(e.center.x - d, e.center.y)
+        val inPlus = FloorPlan.areaAt(plus, state) != null
+        val inMinus = FloorPlan.areaAt(minus, state) != null
+        return when {
+            inMinus && !inPlus -> true
+            inPlus && !inMinus -> false
+            else -> false
+        }
+    }
     /**
      * How a window opens (Dan, Nov 22 2026), kept in its properties as an index into
      * [windowTypeLabels]; unset = double hung. A casement's hinge side is [PROP_HINGE_RIGHT]
@@ -711,6 +771,16 @@ fun DrawScope.drawPlanSymbol(
                     )
                 }
             }
+            PlanSymbols.isBay(name) -> {
+                // Drawn along x with the bay out to +y when s = 1; a vertical wall's bay is turned like walls are
+                // (rotate 90 turns local +y to world -x, so "out to the east" is local -y there).
+                val outPos = PlanSymbols.bayOutPositive(element, state)
+                val sh = PlanSymbols.bayShape(element, state)
+                val framed = PlanSymbols.bayFramed(element)
+                if (h > w) rotate(90f, pivot = Offset.Zero) {
+                    drawBay(h, w, inch, if (outPos) -1f else 1f, sh, framed, state.backgroundColor, lineColor, accentColor, faint, line, thin)
+                } else drawBay(w, h, inch, if (outPos) 1f else -1f, sh, framed, state.backgroundColor, lineColor, accentColor, faint, line, thin)
+            }
             PlanSymbols.isSlidingDoor(name) || PlanSymbols.isWindow(name) || PlanSymbols.isOpening(name) || PlanSymbols.isPocketDoor(name) -> {
                 // Taller than wide = sitting in a vertical wall: draw it turned, like walls.
                 val pocketRight = PlanSymbols.pocketRight(element)
@@ -1004,6 +1074,80 @@ private fun DrawScope.drawDoorStyle(
 }
 
 /** A window or sliding door of width [w] in a wall [h] thick, centred on the origin, running left to right. */
+/**
+ * A bay window in plan: the wall opening (open, jambs each side), and outside it the bay - three sides, the
+ * ends of the sides on the wall's outside face at the jambs. [s] = which way out (+1 = +y). A factory unit is a
+ * thin frame with glass in all three sides; a framed bay is a wall (4 1/2") with a window set in each side.
+ */
+private fun DrawScope.drawBay(
+    w: Float, h: Float, inch: Float, s: Float, sh: PlanSymbols.BayShape, framed: Boolean, background: Color,
+    lineColor: Color, accentColor: Color, faint: Color, line: Stroke, thin: Stroke
+) {
+    drawOpening("Opening ", w, h, inch, background, lineColor, accentColor, faint, line, thin)
+    val hw = w / 2f
+    val face = s * h / 2f
+    val p = sh.projectionIn * inch
+    val run = sh.sideRunIn * inch
+    val outer = listOf(Offset(-hw, face), Offset(-hw + run, face + s * p), Offset(hw - run, face + s * p), Offset(hw, face))
+    val t = (if (framed) 4.5f else 3f) * inch
+    // The inside line: each side moved in by t (toward the bay's middle), corners where they meet, ends on the wall face.
+    val mid = Offset(0f, face + s * p * 0.4f)
+    fun shifted(a: Offset, b: Offset): Pair<Offset, Offset> {
+        val d = b - a
+        val len = d.getDistance().takeIf { it > 0f } ?: return a to b
+        var n = Offset(-d.y / len, d.x / len)
+        val m = (a + b) / 2f
+        if ((mid - m).let { it.x * n.x + it.y * n.y } < 0f) n = Offset(-n.x, -n.y)
+        return (a + n * t) to (b + n * t)
+    }
+    fun meet(a: Pair<Offset, Offset>, b: Pair<Offset, Offset>): Offset {
+        val r = a.second - a.first
+        val q = b.second - b.first
+        val den = r.x * q.y - r.y * q.x
+        if (kotlin.math.abs(den) < 1e-6f) return a.second
+        val k = ((b.first.x - a.first.x) * q.y - (b.first.y - a.first.y) * q.x) / den
+        return a.first + r * k
+    }
+    val l1 = shifted(outer[0], outer[1]); val l2 = shifted(outer[1], outer[2]); val l3 = shifted(outer[2], outer[3])
+    val wallFace = Offset(-hw, face) to Offset(hw, face)
+    val inner = listOf(meet(l1, wallFace), meet(l1, l2), meet(l2, l3), meet(l3, wallFace))
+    val outerPath = Path().apply { moveTo(outer[0].x, outer[0].y); for (i in 1..3) lineTo(outer[i].x, outer[i].y) }
+    val innerPath = Path().apply { moveTo(inner[0].x, inner[0].y); for (i in 1..3) lineTo(inner[i].x, inner[i].y) }
+    // Blank under the bay band (a hatch or grid outside the house).
+    drawPath(Path().apply {
+        moveTo(outer[0].x, outer[0].y); for (i in 1..3) lineTo(outer[i].x, outer[i].y)
+        for (i in 3 downTo 0) lineTo(inner[i].x, inner[i].y); close()
+    }, color = background)
+    drawPath(outerPath, color = lineColor, style = line)
+    drawPath(innerPath, color = lineColor, style = if (framed) line else thin)
+    if (!framed) {
+        // Factory unit: mullions at the two corners, glass down the middle of all three sides.
+        drawLine(color = lineColor, start = outer[1], end = inner[1], strokeWidth = thin.width)
+        drawLine(color = lineColor, start = outer[2], end = inner[2], strokeWidth = thin.width)
+        for (i in 0..2) drawLine(color = accentColor, start = (outer[i] + inner[i]) / 2f, end = (outer[i + 1] + inner[i + 1]) / 2f, strokeWidth = thin.width)
+    } else {
+        // Framed bay: a window in each wall, set in 4" from each corner, jambs across the wall, glass down the middle.
+        val inset = 4f * inch
+        for (i in 0..2) {
+            val a = (outer[i] + inner[i]) / 2f
+            val b = (outer[i + 1] + inner[i + 1]) / 2f
+            val d = b - a
+            val len = d.getDistance()
+            if (len <= 2f * inset + inch * 6f) continue
+            val u = d / len
+            val g1 = a + u * inset
+            val g2 = b - u * inset
+            val n = Offset(-u.y, u.x) * (t / 2f)
+            drawLine(color = background, start = g1, end = g2, strokeWidth = t * 0.8f)
+            drawLine(color = lineColor, start = g1 - n, end = g1 + n, strokeWidth = thin.width)
+            drawLine(color = lineColor, start = g2 - n, end = g2 + n, strokeWidth = thin.width)
+            drawLine(color = accentColor, start = g1, end = g2, strokeWidth = thin.width)
+            drawLine(color = lineColor, start = g1 - n * 0.35f, end = g2 - n * 0.35f, strokeWidth = thin.width * 0.6f)
+            drawLine(color = lineColor, start = g1 + n * 0.35f, end = g2 + n * 0.35f, strokeWidth = thin.width * 0.6f)
+        }
+    }
+}
+
 private fun DrawScope.drawOpening(
     name: String, w: Float, h: Float, inch: Float, background: Color,
     lineColor: Color, accentColor: Color, faint: Color, line: Stroke, thin: Stroke, pocketRight: Boolean = false

@@ -262,7 +262,7 @@ fun SettingsPanel(
     }
 }
 
-// Matches the CanvasState.backgroundColor default (Blueprint Blue).
+// The blueprint canvas color (CanvasState's default is white since Dec 5 2026).
 private val BlueprintCanvasColor = Color(0xFF003366)
 
 // Selected state uses primaryContainer (same highlight as the Drawing Scale buttons) because

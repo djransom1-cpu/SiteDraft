@@ -217,6 +217,28 @@
             ]
         },
         {
+            "action": "ArraySelection",
+            "about": "A rectangular array of the selection: [rows] going south [rowSpacingIn] apart, [columns] going east [columnSpacingIn] apart (negative = the other way).",
+            "args": [
+                {
+                    "name": "rows",
+                    "type": "whole number"
+                },
+                {
+                    "name": "columns",
+                    "type": "whole number"
+                },
+                {
+                    "name": "rowSpacingIn",
+                    "type": "number"
+                },
+                {
+                    "name": "columnSpacingIn",
+                    "type": "number"
+                }
+            ]
+        },
+        {
             "action": "CancelCalibration",
             "args": []
         },
@@ -246,6 +268,44 @@
         },
         {
             "action": "ContinueWallsFromSelectedLine",
+            "args": []
+        },
+        {
+            "action": "CopySelectionBy",
+            "about": "Copy the selection [dxIn],[dyIn] inches away (x east, y south), [count] times in a row (AutoCAD COPY with a typed distance, multiple).",
+            "args": [
+                {
+                    "name": "dxIn",
+                    "type": "number"
+                },
+                {
+                    "name": "dyIn",
+                    "type": "number"
+                },
+                {
+                    "name": "count",
+                    "type": "whole number",
+                    "optional": true
+                }
+            ]
+        },
+        {
+            "action": "Corner",
+            "about": "Clean up the corner between walls/lines [firstId] (runs through) and [secondId] (butts in).",
+            "args": [
+                {
+                    "name": "firstId",
+                    "type": "text"
+                },
+                {
+                    "name": "secondId",
+                    "type": "text"
+                }
+            ]
+        },
+        {
+            "action": "CornerSelection",
+            "about": "Clean up the corner between the two selected walls or lines (FILLET at 0).",
             "args": []
         },
         {
@@ -354,8 +414,27 @@
             "args": []
         },
         {
+            "action": "ExtendAt",
+            "about": "The Extend tool's tap near an end at [point]: run that end of the line or wall out to the next thing ahead.",
+            "args": [
+                {
+                    "name": "point",
+                    "type": "point \"x,y\" (world px)"
+                },
+                {
+                    "name": "reachIn",
+                    "type": "number",
+                    "optional": true
+                }
+            ]
+        },
+        {
             "action": "GroupSelection",
             "about": "Saves the box-selected objects as a group: tapping any one of them selects them all.",
+            "args": []
+        },
+        {
+            "action": "HvacToCode",
             "args": []
         },
         {
@@ -446,6 +525,48 @@
             "args": []
         },
         {
+            "action": "MatchProperties",
+            "about": "Give [targetIds] the look and settings of [sourceId] (AutoCAD MATCHPROP); never their size or place.",
+            "args": [
+                {
+                    "name": "sourceId",
+                    "type": "text"
+                },
+                {
+                    "name": "targetIds",
+                    "type": {
+                        "listOf": "text"
+                    }
+                }
+            ]
+        },
+        {
+            "action": "MirrorSelection",
+            "about": "Mirror the selection across the line [from]-[to], or (no line) across its own middle, [axis] \"vertical\" (left-right) or \"horizontal\" (up-down).",
+            "args": [
+                {
+                    "name": "axis",
+                    "type": "text",
+                    "optional": true
+                },
+                {
+                    "name": "keepOriginal",
+                    "type": "true/false",
+                    "optional": true
+                },
+                {
+                    "name": "from",
+                    "type": "point \"x,y\" (world px) or null",
+                    "optional": true
+                },
+                {
+                    "name": "to",
+                    "type": "point \"x,y\" (world px) or null",
+                    "optional": true
+                }
+            ]
+        },
+        {
             "action": "Move",
             "args": [
                 {
@@ -508,6 +629,24 @@
         {
             "action": "NewRoom",
             "args": []
+        },
+        {
+            "action": "OffsetElement",
+            "about": "Offset element [elementId] by [distanceIn] inches toward the side point [toward] is on; a wall's copy runs out to the walls it meets (smart offset).",
+            "args": [
+                {
+                    "name": "elementId",
+                    "type": "text"
+                },
+                {
+                    "name": "distanceIn",
+                    "type": "number"
+                },
+                {
+                    "name": "toward",
+                    "type": "point \"x,y\" (world px)"
+                }
+            ]
         },
         {
             "action": "OffsetSelectedElement",
@@ -601,6 +740,31 @@
             "action": "PlaceWallSection",
             "about": "Puts the typical wall section in model space (or selects the one there).",
             "args": []
+        },
+        {
+            "action": "PolarArraySelection",
+            "about": "A round (polar) array: [count] in all (the selection is the first), spread over [totalDegrees] about [center], or about the point [radiusIn] south of the selection's middle.",
+            "args": [
+                {
+                    "name": "count",
+                    "type": "whole number"
+                },
+                {
+                    "name": "totalDegrees",
+                    "type": "number",
+                    "optional": true
+                },
+                {
+                    "name": "center",
+                    "type": "point \"x,y\" (world px) or null",
+                    "optional": true
+                },
+                {
+                    "name": "radiusIn",
+                    "type": "number",
+                    "optional": true
+                }
+            ]
         },
         {
             "action": "PositionOpening",
@@ -752,6 +916,21 @@
             "args": []
         },
         {
+            "action": "ScaleSelection",
+            "about": "Scale the selection by [factor] about [base] (default its middle). Walls, doors and windows keep their thickness.",
+            "args": [
+                {
+                    "name": "factor",
+                    "type": "number"
+                },
+                {
+                    "name": "base",
+                    "type": "point \"x,y\" (world px) or null",
+                    "optional": true
+                }
+            ]
+        },
+        {
             "action": "SelectBackground",
             "args": [
                 {
@@ -862,7 +1041,9 @@
                             "MOVE_PRECISE",
                             "TRIM",
                             "EXTEND",
-                            "PAN"
+                            "PAN",
+                            "MATCH",
+                            "COPY_PRECISE"
                         ]
                     }
                 }
@@ -1491,6 +1672,35 @@
                     "name": "widthIn",
                     "type": "number or null",
                     "optional": true
+                }
+            ]
+        },
+        {
+            "action": "SetHvacSettings",
+            "about": "Sets the house's HVAC rules of thumb (sq ft per ton...) and lays the active level out again.",
+            "args": [
+                {
+                    "name": "settings",
+                    "type": {
+                        "object": "HvacSettings",
+                        "fields": [
+                            {
+                                "name": "sqftPerTon",
+                                "type": "number",
+                                "optional": true
+                            },
+                            {
+                                "name": "cfmPerSqft",
+                                "type": "number",
+                                "optional": true
+                            },
+                            {
+                                "name": "cfmPerRegister",
+                                "type": "number",
+                                "optional": true
+                            }
+                        ]
+                    }
                 }
             ]
         },
@@ -2355,6 +2565,42 @@
             ]
         },
         {
+            "action": "Stretch",
+            "about": "AutoCAD STRETCH with a window: everything with points inside [from]-[to] has them moved [dxIn],[dyIn] inches.",
+            "args": [
+                {
+                    "name": "from",
+                    "type": "point \"x,y\" (world px)"
+                },
+                {
+                    "name": "to",
+                    "type": "point \"x,y\" (world px)"
+                },
+                {
+                    "name": "dxIn",
+                    "type": "number"
+                },
+                {
+                    "name": "dyIn",
+                    "type": "number"
+                }
+            ]
+        },
+        {
+            "action": "StretchSelection",
+            "about": "Stretch the selection: its [side] half (\"N\", \"S\", \"E\", \"W\") moves [distanceIn] inches that way, walls across the middle get longer (negative = shorter).",
+            "args": [
+                {
+                    "name": "side",
+                    "type": "text"
+                },
+                {
+                    "name": "distanceIn",
+                    "type": "number"
+                }
+            ]
+        },
+        {
             "action": "SwapDoorHinge",
             "about": "Moves a hinged door's hinge to the other jamb, in place.",
             "args": [
@@ -2417,6 +2663,21 @@
                 {
                     "name": "deviceId",
                     "type": "text"
+                }
+            ]
+        },
+        {
+            "action": "TrimAt",
+            "about": "The Trim tool's tap at [point]: cut the line or wall there back to what crosses it. [reachIn] = how far off it a tap still counts.",
+            "args": [
+                {
+                    "name": "point",
+                    "type": "point \"x,y\" (world px)"
+                },
+                {
+                    "name": "reachIn",
+                    "type": "number",
+                    "optional": true
                 }
             ]
         },

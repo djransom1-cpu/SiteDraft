@@ -530,7 +530,7 @@ object ElectricalCode {
      * east (north to south), south (east to west), west (south to north). [at] gives the point on the wall face, the
      * way into the room and the turn a wall device takes (its back to the wall).
      */
-    private class Outline(val r: Rect, val inch: Float) {
+    internal class Outline(val r: Rect, val inch: Float) {
         val w = r.width / inch
         val h = r.height / inch
         val len = 2f * (w + h)
@@ -827,12 +827,12 @@ object ElectricalCode {
     private fun Outline.spanOf(s: DrawingElement.Symbol, reachIn: Float) = spanOn(FloorPlan.bounds(s), reachIn, backSide(s)) ?: spanOn(FloorPlan.bounds(s), reachIn)
 
     /** Electrical items already in [rect] that stay (placed by hand or moved). */
-    private fun existing(rect: Rect, state: CanvasState, inch: Float) = state.elements.filterIsInstance<DrawingElement.Symbol>()
+    internal fun existing(rect: Rect, state: CanvasState, inch: Float) = state.elements.filterIsInstance<DrawingElement.Symbol>()
         .filter { it.category == Mep.ELECTRICAL && rect.inflate(2f * inch).contains(it.center) }
 
     /** A room's outline, where its walls, doors and fixed things are along it, and what is already in it. */
     /** [r]: the room's main box, or one of its other parts (an L's other arm) walked on its own. */
-    private class RoomCtx(val room: Room, val state: CanvasState, val inch: Float, val r: Rect = room.rect) {
+    internal class RoomCtx(val room: Room, val state: CanvasState, val inch: Float, val r: Rect = room.rect) {
         val o = Outline(r, inch)
         val n = o.len.toInt().coerceAtLeast(1)
         /** What is in the room already: the whole room for its main box. */

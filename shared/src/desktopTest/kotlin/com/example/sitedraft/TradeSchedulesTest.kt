@@ -120,7 +120,7 @@ class TradeSchedulesTest {
             val v = SheetView(kind = kind, title = kind.name)
             assertTrue(kind.name, Sheets.isTable(v))
             assertTrue(kind.name, (Sheets.viewRect(v, s)?.width ?: 0f) > 5f)
-            assertEquals("A", Sheets.slotOf(v, s).series)
+            assertEquals(if (kind.name.startsWith("HVAC")) "M" else "A", Sheets.slotOf(v, s).series)
         }
         assertTrue(Sheets.isTable(SheetView(kind = SheetViewKind.FINISH_SCHEDULE, title = "Finish")))
     }

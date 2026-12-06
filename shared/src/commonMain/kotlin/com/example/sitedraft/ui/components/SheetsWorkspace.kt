@@ -326,7 +326,9 @@ private fun AddViewGroups(
         listOf(SheetViewKind.DOOR_SCHEDULE to "Door schedule", SheetViewKind.WINDOW_SCHEDULE to "Window schedule",
             SheetViewKind.FINISH_SCHEDULE to "Finish schedule", SheetViewKind.PAINT_SCHEDULE to "Paint schedule", SheetViewKind.TRIM_SCHEDULE to "Trim schedule",
             SheetViewKind.CABINET_SCHEDULE to "Cabinet & countertop schedule", SheetViewKind.APPLIANCE_SCHEDULE to "Appliance schedule",
-            SheetViewKind.PLUMBING_SCHEDULE to "Plumbing fixture schedule").forEach { (kind, label) ->
+            SheetViewKind.PLUMBING_SCHEDULE to "Plumbing fixture schedule",
+            SheetViewKind.HVAC_NOTES to "Mechanical notes", SheetViewKind.HVAC_AIR_SCHEDULE to "Air distribution (CFM) schedule",
+            SheetViewKind.HVAC_EQUIPMENT_SCHEDULE to "HVAC equipment schedule").forEach { (kind, label) ->
             choice(label, onSheet { it.kind == kind }) { add(SheetView(kind = kind, title = label)) }
         }
     }

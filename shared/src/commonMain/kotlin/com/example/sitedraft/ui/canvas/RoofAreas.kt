@@ -39,9 +39,24 @@ object RoofAreas {
         fun z(x: Float, y: Float) = c0 + cx * x + cy * y
     }
 
+    /**
+     * Where an eave's plane can reach (Dan, Dec 5 2026: a jog's short eave ran its slope across the whole house): the
+     * edge from [p] to [q] and a line out of each end, the hip or valley there (the two eaves' bisector) or, next to a
+     * gable or an open side, that side's own line. A point counts when it's on the edge's side of both lines.
+     */
+    class Wedge(val p: Offset, val dp: Offset, val q: Offset, val dq: Offset) {
+        private fun cross(a: Offset, b: Offset) = a.x * b.y - a.y * b.x
+        fun holds(x: Float, y: Float): Boolean {
+            val pt = Offset(x, y)
+            val s1 = cross(dp, pt - p); val r1 = cross(dp, q - p)
+            val s2 = cross(dq, pt - q); val r2 = cross(dq, p - q)
+            return s1 * r1 >= -0.5f * abs(r1) && s2 * r2 >= -0.5f * abs(r2)
+        }
+    }
+
     class Area(
         val src: RoofArea, val poly: List<Offset>, val outer: List<Offset>, val inward: List<Offset>, val edges: List<RoofEdge>,
-        val planes: List<Surf>, var flat: Surf?, val base: Float, val pitch: Float
+        val planes: List<Surf>, var flat: Surf?, val base: Float, val pitch: Float, val wedges: List<Wedge?> = emptyList()
     ) {
         fun surf(label: Int): Surf = if (label == FLAT) (flat ?: Surf(base, 0f, 0f)) else planes[label]
         val label: String get() = src.name.ifBlank { src.id }
@@ -97,12 +112,25 @@ object RoofAreas {
                 if (edges[i] == RoofEdge.EAVE)
                     planes += Surf(base - (p.x * nn.x + p.y * nn.y) * slope, nn.x * slope, nn.y * slope, nn.x, nn.y, i)
             }
+            // Each eave plane's reach (Dan, Dec 5): bounded by the hip or valley at each end, or the neighbouring
+            // gable's line. Without it a short eave (a jog) carries its plane over the whole area and wins everywhere.
+            fun unit(v: Offset): Offset { val l = v.getDistance(); return if (l < 1e-6f) v else v / l }
+            val wedges = planes.map { pl ->
+                val i = pl.edge
+                if (i < 0) return@map null
+                val h = (i - 1 + n) % n
+                val k = (i + 1) % n
+                val p = poly[i]; val q = poly[k]
+                val dp = if (edges[h] == RoofEdge.EAVE) unit(inward[h] + inward[i]) else unit(poly[h] - p)
+                val dq = if (edges[k] == RoofEdge.EAVE) unit(inward[k] + inward[i]) else unit(poly[(k + 1) % n] - q)
+                if (dp.getDistance() < 0.5f || dq.getDistance() < 0.5f) null else Wedge(p, dp, q, dq)
+            }
             val outer = (0 until n).map { i ->
                 val h = (i - 1 + n) % n
                 meet(poly[h] - inward[h] * ovs[h], poly[i] - poly[h], poly[i] - inward[i] * ovs[i], poly[(i + 1) % n] - poly[i])
                     ?: (poly[i] - inward[i] * ovs[i])
             }
-            out += Area(a, poly, outer, inward, edges, planes, a.flatRiseIn?.let { Surf(base + it, 0f, 0f) }, base, pitch)
+            out += Area(a, poly, outer, inward, edges, planes, a.flatRiseIn?.let { Surf(base + it, 0f, 0f) }, base, pitch, wedges)
         }
         // A flat at another area's ridge (Dan: the west gable's ridge runs back to where the flat starts).
         for (ar in out) {
@@ -114,13 +142,18 @@ object RoofAreas {
     }
 
     /** An area's own surface at a point (no other area): the lowest plane, capped by its flat. Label = plane index or [FLAT]. */
-    fun own(a: Area, x: Float, y: Float): Pair<Float, Int> {
+    fun own(a: Area, x: Float, y: Float, capped: Boolean = true): Pair<Float, Int> {
         var z = Float.MAX_VALUE
         var lab = FLAT
-        a.planes.forEachIndexed { i, p -> val v = p.z(x, y); if (v < z) { z = v; lab = i } }
+        // The lowest of the planes that reach this point (Dan, Dec 5); outside them all (a rake's overhang), the lowest.
+        a.planes.forEachIndexed { i, p ->
+            if (a.wedges.getOrNull(i)?.holds(x, y) == false) return@forEachIndexed
+            val v = p.z(x, y); if (v < z) { z = v; lab = i }
+        }
+        if (lab == FLAT) a.planes.forEachIndexed { i, p -> val v = p.z(x, y); if (v < z) { z = v; lab = i } }
         if (lab == FLAT) z = a.base
         val f = a.flat
-        if (f != null && z > f.c0) { z = f.c0; lab = FLAT }
+        if (capped && f != null && z > f.c0) { z = f.c0; lab = FLAT }
         return z to lab
     }
 
@@ -132,10 +165,9 @@ object RoofAreas {
         while (y <= ys.max()) {
             var x = xs.min()
             while (x <= xs.max()) {
-                if (inside(a.poly, x, y)) {
-                    var z = Float.MAX_VALUE
-                    for (p in a.planes) z = min(z, p.z(x, y))
-                    if (a.planes.isNotEmpty()) best = max(best, z)
+                if (inside(a.poly, x, y) && a.planes.isNotEmpty()) {
+                    val (z, lab) = own(a, x, y, capped = false)
+                    if (lab != FLAT) best = max(best, z)
                 }
                 x += 1f
             }
@@ -228,10 +260,25 @@ object RoofAreas {
                 val len = sqrt(l2)
                 val p0 = Offset(-A * C / l2, -B * C / l2)
                 val dir = Offset(-B / len, A / len)
+                // In one area a crease dips (a valley, at an inside corner, Dan Dec 5) when, just off the line, the plane
+                // the roof is on there is the higher of the two; it peaks (a hip) when it's the lower.
+                fun dips(): Boolean {
+                    val ar = list[ca / 32]
+                    val m = Offset(ps.map { it.x }.average().toFloat(), ps.map { it.y }.average().toFloat())
+                    val nrm = Offset(A / len, B / len)
+                    for (sgn in listOf(1f, -1f)) {
+                        val e = m + nrm * (sgn * g * 2f)
+                        val lab = own(ar, e.x, e.y).second
+                        if (lab == ca % 32) return sa.z(e.x, e.y) > sb.z(e.x, e.y) + 0.01f
+                        if (lab == cb % 32) return sb.z(e.x, e.y) > sa.z(e.x, e.y) + 0.01f
+                    }
+                    return false
+                }
                 val what = when {
                     !sameArea -> What.VALLEY
                     ca % 32 == FLAT || cb % 32 == FLAT -> What.FLAT_EDGE
                     sa.nx * sb.nx + sa.ny * sb.ny < -0.9f -> What.RIDGE
+                    dips() -> What.VALLEY
                     else -> What.HIP
                 }
                 for ((t1, t2) in runs(ps.map { (it - p0).x * dir.x + (it - p0).y * dir.y }, g * 3f)) {

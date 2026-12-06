@@ -21,7 +21,7 @@ object SheetLayoutRules {
         SheetViewKind.COVER_TITLE, SheetViewKind.SHEET_INDEX, SheetViewKind.PROJECT_DATA, SheetViewKind.LEGEND, SheetViewKind.GENERAL_NOTES,
         SheetViewKind.DOOR_SCHEDULE, SheetViewKind.WINDOW_SCHEDULE, SheetViewKind.FINISH_SCHEDULE, SheetViewKind.PAINT_SCHEDULE,
         SheetViewKind.TRIM_SCHEDULE, SheetViewKind.CABINET_SCHEDULE, SheetViewKind.APPLIANCE_SCHEDULE, SheetViewKind.PLUMBING_SCHEDULE,
-        SheetViewKind.STRUCTURAL_CALCS
+        SheetViewKind.STRUCTURAL_CALCS, SheetViewKind.HVAC_NOTES, SheetViewKind.HVAC_AIR_SCHEDULE, SheetViewKind.HVAC_EQUIPMENT_SCHEDULE
     )
 
     /** A detail's place in building order: footings first, the roof last. */

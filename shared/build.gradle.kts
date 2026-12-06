@@ -40,6 +40,11 @@ val generateCloudConfig by tasks.registering {
 }
 
 kotlin {
+    // Custom dependsOn (jvmShared below) turns off Kotlin's default source-set hierarchy, which
+    // left iosMain unwired: the iPhone build then saw no iOS 'actual' for any expect. Turning
+    // the template back on explicitly keeps iosMain -> iosArm64Main / iosSimulatorArm64Main.
+    applyDefaultHierarchyTemplate()
+
     androidLibrary {
         namespace = "com.example.sitedraft.shared"
         compileSdk = 37

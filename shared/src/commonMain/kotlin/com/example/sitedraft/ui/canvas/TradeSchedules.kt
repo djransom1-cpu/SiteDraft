@@ -310,7 +310,7 @@ object ItemSchedules {
 /** The trade schedules as sheet views: their size on paper and their drawing (null / false for other views). */
 object TradeSchedules {
     val kinds = listOf(SheetViewKind.TRIM_SCHEDULE, SheetViewKind.CABINET_SCHEDULE, SheetViewKind.APPLIANCE_SCHEDULE, SheetViewKind.PLUMBING_SCHEDULE,
-        SheetViewKind.LIGHTING_SCHEDULE)
+        SheetViewKind.LIGHTING_SCHEDULE, SheetViewKind.HVAC_NOTES, SheetViewKind.HVAC_AIR_SCHEDULE, SheetViewKind.HVAC_EQUIPMENT_SCHEDULE)
 
     fun isTrade(kind: SheetViewKind) = kind in kinds
 
@@ -320,6 +320,7 @@ object TradeSchedules {
         SheetViewKind.APPLIANCE_SCHEDULE -> ItemSchedules.tableSizeIn(ItemSchedules.Kind.APPLIANCE, state, size)
         SheetViewKind.PLUMBING_SCHEDULE -> ItemSchedules.tableSizeIn(ItemSchedules.Kind.PLUMBING, state, size)
         SheetViewKind.LIGHTING_SCHEDULE -> ItemSchedules.tableSizeIn(ItemSchedules.Kind.LIGHTING, state, size)
+        SheetViewKind.HVAC_NOTES, SheetViewKind.HVAC_AIR_SCHEDULE, SheetViewKind.HVAC_EQUIPMENT_SCHEDULE -> HvacSchedules.sizeIn(kind, state, size)
         else -> null
     }
 
@@ -330,6 +331,7 @@ object TradeSchedules {
             SheetViewKind.APPLIANCE_SCHEDULE -> with(ItemSchedules) { drawItemTable(ItemSchedules.Kind.APPLIANCE, state, topLeft, dpi, size) }
             SheetViewKind.PLUMBING_SCHEDULE -> with(ItemSchedules) { drawItemTable(ItemSchedules.Kind.PLUMBING, state, topLeft, dpi, size) }
             SheetViewKind.LIGHTING_SCHEDULE -> with(ItemSchedules) { drawItemTable(ItemSchedules.Kind.LIGHTING, state, topLeft, dpi, size) }
+            SheetViewKind.HVAC_NOTES, SheetViewKind.HVAC_AIR_SCHEDULE, SheetViewKind.HVAC_EQUIPMENT_SCHEDULE -> with(HvacSchedules) { drawHvac(kind, state, topLeft, dpi, size) }
             else -> {}
         }
     }

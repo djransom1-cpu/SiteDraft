@@ -293,7 +293,7 @@ function buildSheets(state, a) {
   const onLevel = (levelId, pred = () => true) => layers.filter((l) => l.levelId === levelId && pred(l));
   const found = lv.find((l) => l.kind === "FOUNDATION");
   if (found) {
-    const ls = onLevel(found.id);
+    const ls = onLevel(found.id, (l) => l.trade !== "MECHANICAL");
     if (has(ls)) sheet("Foundation Plan", [view("PLAN", "Foundation Plan", { layerIds: ls.map((l) => l.id) })]); else skipped.push("foundation plan (not built yet)");
   }
   for (const level of lv.filter((l) => l.kind === "FLOOR_FRAMING")) {
@@ -354,9 +354,29 @@ function buildSheets(state, a) {
   sheet("Cabinet, appliance and fixture schedules", stack([["CABINET_SCHEDULE", "Cabinet & countertop schedule"],
     ["APPLIANCE_SCHEDULE", "Appliance schedule"], ["PLUMBING_SCHEDULE", "Plumbing fixture schedule"]]));
 
-  // Numbered in the set's order; the app renumbers the same way when it opens them.
-  const counters = {};
-  const series = (t) => (/cover|notes/i.test(t) ? "T" : /site/i.test(t) ? "C" : /foundation|framing|section|structural/i.test(t) ? "S" : "A");
+  // Mechanical (Dan, Dec 2): M-0 notes and schedules, M-1 the basement duct plan, then each floor's registers.
+  const mech = layers.filter((l) => l.trade === "MECHANICAL");
+  if (has(mech)) {
+    sheet("Mechanical Notes and Schedules", stack([["HVAC_NOTES", "Mechanical Notes"], ["HVAC_AIR_SCHEDULE", "Air Distribution Schedule"],
+      ["HVAC_EQUIPMENT_SCHEDULE", "Equipment Schedule"]]));
+    if (found) {
+      const ducts = onLevel(found.id, (l) => l.trade === "MECHANICAL");
+      if (has(ducts)) {
+        const t = L.settingsOf(state).foundation === "CRAWL" ? "Crawl Space Duct Plan" : "Basement Duct Plan";
+        const ls = [...onLevel(found.id, (l) => l.trade !== "MECHANICAL"), ...layers.filter((l) => l.trade === "FLOOR_STRUCTURAL" && l.levelId === "floor1-framing"), ...ducts];
+        sheet(t, [view("PLAN", t, { layerIds: ls.map((l) => l.id) })]);
+      }
+    }
+    for (const level of lv.filter((l) => l.kind === "FLOOR")) {
+      const m = onLevel(level.id, (l) => l.trade === "MECHANICAL");
+      const t = `${level.name} Mechanical Plan`;
+      if (has(m)) sheet(t, [view("PLAN", t, { layerIds: [...onLevel(level.id, (l) => l.trade === "FLOOR_PLAN"), ...m].map((l) => l.id) })]);
+    }
+  } else skipped.push("mechanical sheets (no HVAC yet: the hvac tool)");
+
+  // Numbered in the set's order; the app renumbers the same way when it opens them (the M series from M-0).
+  const counters = { M: -1 };
+  const series = (t) => (/mechanical|duct/i.test(t) ? "M" : /cover|notes/i.test(t) ? "T" : /site/i.test(t) ? "C" : /foundation|framing|section|structural/i.test(t) ? "S" : "A");
   for (const s of sheets) { const k = series(s.title); counters[k] = (counters[k] || 0) + 1; s.number = `${k}-${counters[k]}`; }
 
   // only: just the sheets asked for (e.g. the cover and notes), added to a set already made (Nov 25).

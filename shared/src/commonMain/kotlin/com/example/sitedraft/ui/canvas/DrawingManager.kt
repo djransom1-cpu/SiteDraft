@@ -237,7 +237,10 @@ class DrawingManager(private val platform: Platform = NoopPlatform) : ProjectSyn
             is DrawingEvent.ToggleEraser -> toggleEraser()
             is DrawingEvent.StylusButtonErase -> stylusButtonErase(event.active)
             is DrawingEvent.SelectTool -> {
-                val keepsSelection = event.tool == DrawingTool.SELECT || event.tool == DrawingTool.MOVE || event.tool == DrawingTool.MOVE_PRECISE
+                // Match: what's selected now is the source the next taps copy from.
+                if (event.tool == DrawingTool.MATCH) matchSourceId = _state.value.selectedElementId ?: _state.value.selectedElementIds.firstOrNull()
+                val keepsSelection = event.tool == DrawingTool.SELECT || event.tool == DrawingTool.MOVE || event.tool == DrawingTool.MOVE_PRECISE ||
+                    event.tool == DrawingTool.COPY_PRECISE
                 _state.value = _state.value.copy(
                     currentTool = event.tool,
                     selectedElementId = if (keepsSelection) _state.value.selectedElementId else null,
@@ -428,6 +431,106 @@ class DrawingManager(private val platform: Platform = NoopPlatform) : ProjectSyn
                 offsetSelectedElement(event.distance, event.direction)
                 triggerAutoSave()
             }
+            is DrawingEvent.OffsetElement -> {
+                offsetElementToward(event.elementId, event.distanceIn, event.toward)
+                triggerAutoSave()
+            }
+            is DrawingEvent.MirrorSelection -> editSelection { sel ->
+                val box = EditTools.extent(sel)
+                val a = event.from ?: if (event.axis.startsWith("h", true)) Offset(box.left, box.center.y) else Offset(box.center.x, box.top)
+                val b = event.to ?: if (event.axis.startsWith("h", true)) Offset(box.right, box.center.y) else Offset(box.center.x, box.bottom)
+                val copies = sel.map { EditTools.mirrored(it, a, b, _state.value) }
+                val kept = if (event.keepOriginal) _state.value.elements else _state.value.elements.filter { e -> sel.none { it.id == e.id } }
+                kept + copies to copies.map { it.id }.toSet()
+            }
+            is DrawingEvent.CopySelectionBy -> editSelection { sel ->
+                val inch = _state.value.inchesToPx(1f)
+                val d = Offset(event.dxIn * inch, event.dyIn * inch)
+                val copies = (1..event.count.coerceIn(1, 200)).flatMap { k -> sel.map { it.move(d * k.toFloat()).withId(randomId()) } }
+                _state.value.elements + copies to copies.map { it.id }.toSet()
+            }
+            is DrawingEvent.ArraySelection -> editSelection { sel ->
+                val inch = _state.value.inchesToPx(1f)
+                val copies = (0 until event.rows.coerceIn(1, 100)).flatMap { r ->
+                    (0 until event.columns.coerceIn(1, 100)).flatMap { c ->
+                        if (r == 0 && c == 0) emptyList() else {
+                            val d = Offset(c * event.columnSpacingIn * inch, r * event.rowSpacingIn * inch)
+                            sel.map { it.move(d).withId(randomId()) }
+                        }
+                    }
+                }
+                _state.value.elements + copies to (sel.map { it.id } + copies.map { it.id }).toSet()
+            }
+            is DrawingEvent.PolarArraySelection -> editSelection { sel ->
+                val n = event.count.coerceIn(2, 360)
+                val inch = _state.value.inchesToPx(1f)
+                val box = EditTools.extent(sel)
+                // Round a centre: given, or [radiusIn] south of the selection's middle (a chair north of a table goes round it).
+                val pivot = event.center ?: Offset(box.center.x, box.center.y + event.radiusIn * inch)
+                val full = abs(event.totalDegrees) >= 359.9f
+                val step = if (full) event.totalDegrees / n else event.totalDegrees / (n - 1)
+                val copies = (1 until n).flatMap { k -> sel.map { EditTools.rotated(it, pivot, step * k) } }
+                _state.value.elements + copies to (sel.map { it.id } + copies.map { it.id }).toSet()
+            }
+            is DrawingEvent.ScaleSelection -> editSelection { sel ->
+                if (event.factor <= 0f) return@editSelection null
+                val base = event.base ?: EditTools.extent(sel).center
+                val byId = sel.associate { it.id to EditTools.scaled(it, base, event.factor, _state.value) }
+                _state.value.elements.map { byId[it.id] ?: it } to byId.keys
+            }
+            is DrawingEvent.StretchSelection -> editSelection { sel ->
+                val inch = _state.value.inchesToPx(1f)
+                val box = EditTools.extent(sel)
+                val pad = 2f * inch
+                val (window, d) = when (event.side.uppercase().take(1)) {
+                    "E" -> Rect(box.center.x, box.top - pad, box.right + pad, box.bottom + pad) to Offset(event.distanceIn * inch, 0f)
+                    "W" -> Rect(box.left - pad, box.top - pad, box.center.x, box.bottom + pad) to Offset(-event.distanceIn * inch, 0f)
+                    "N" -> Rect(box.left - pad, box.top - pad, box.right + pad, box.center.y) to Offset(0f, -event.distanceIn * inch)
+                    else -> Rect(box.left - pad, box.center.y, box.right + pad, box.bottom + pad) to Offset(0f, event.distanceIn * inch)
+                }
+                val byId = sel.mapNotNull { e -> EditTools.stretched(e, window, d, _state.value)?.let { e.id to it } }.toMap()
+                _state.value.elements.map { byId[it.id] ?: it } to sel.map { it.id }.toSet()
+            }
+            is DrawingEvent.Stretch -> {
+                val inch = _state.value.inchesToPx(1f)
+                val window = Rect(minOf(event.from.x, event.to.x), minOf(event.from.y, event.to.y), maxOf(event.from.x, event.to.x), maxOf(event.from.y, event.to.y))
+                val d = Offset(event.dxIn * inch, event.dyIn * inch)
+                val byId = _state.value.elements.filter { !it.id.startsWith(DerivedLayers.GEN_PREFIX) && !it.isLockedPlan }
+                    .mapNotNull { e -> EditTools.stretched(e, window, d, _state.value)?.let { e.id to it } }.toMap()
+                if (byId.isNotEmpty()) {
+                    pushUndoSnapshot()
+                    _state.value = _state.value.copy(elements = _state.value.elements.map { byId[it.id] ?: it })
+                    triggerAutoSave()
+                }
+            }
+            is DrawingEvent.CornerSelection -> editSelection { sel ->
+                if (sel.size != 2) return@editSelection null
+                // The east-west one runs through the corner (as Site Draft draws corners); the other butts into it.
+                val (a, b) = sel.sortedByDescending { EditTools.extent(it).let { r -> r.width - r.height } }
+                val (na, nb) = EditTools.cornered(a, b) ?: return@editSelection null
+                _state.value.elements.map { if (it.id == a.id) na else if (it.id == b.id) nb else it } to setOf(a.id, b.id)
+            }
+            is DrawingEvent.Corner -> {
+                val a = _state.value.elements.find { it.id == event.firstId }
+                val b = _state.value.elements.find { it.id == event.secondId }
+                if (a != null && b != null) EditTools.cornered(a, b)?.let { (na, nb) ->
+                    pushUndoSnapshot()
+                    _state.value = _state.value.copy(elements = _state.value.elements.map { if (it.id == a.id) na else if (it.id == b.id) nb else it })
+                    triggerAutoSave()
+                }
+            }
+            is DrawingEvent.MatchProperties -> {
+                val src = _state.value.elements.find { it.id == event.sourceId }
+                if (src != null && event.targetIds.isNotEmpty()) {
+                    pushUndoSnapshot()
+                    _state.value = _state.value.copy(elements = _state.value.elements.map {
+                        if (it.id in event.targetIds && it.id != src.id) EditTools.matched(src, it, _state.value) else it
+                    })
+                    triggerAutoSave()
+                }
+            }
+            is DrawingEvent.TrimAt -> trimAt(event.point, _state.value.inchesToPx(event.reachIn))
+            is DrawingEvent.ExtendAt -> extendAt(event.point, _state.value.inchesToPx(event.reachIn))
             is DrawingEvent.ToggleStylusOnlyDrawing -> _state.value = _state.value.copy(stylusOnlyDrawing = event.enabled)
             DrawingEvent.DuplicateSelectedElement -> {
                 duplicateSelectedElement()
@@ -666,6 +769,18 @@ class DrawingManager(private val platform: Platform = NoopPlatform) : ProjectSyn
             // Door handing. Swapping the hinge mirrors the door in place; swinging it to the
             // other side turns it half round about its threshold (so it stays in the wall) and
             // mirrors it, so the hinge stays on the same jamb.
+            DrawingEvent.HvacToCode, is DrawingEvent.SetHvacSettings -> {
+                // HVAC to code in one press (Dec 2); the sq ft per ton (Library) lays it out again.
+                val s0 = _state.value
+                HvacCode.refusal(s0)?.let { notify(it); return }
+                if (ElectricalCode.rooms(s0).isEmpty()) { notify("No rooms found: HVAC goes in rooms with walls all around."); return }
+                pushUndoSnapshot()
+                val before = if (event is DrawingEvent.SetHvacSettings) s0.copy(hvac = event.settings) else s0
+                val after = HvacCode.apply(before)
+                _state.value = LayerEdits.setVisible(after, HvacCode.layerId(after), true).state
+                notify(HvacCode.summary())
+                triggerAutoSave()
+            }
             is DrawingEvent.ElectricalToCode -> {
                 // Electrical to code in one press (Nov 27): the whole level, or one room (its card's Redo).
                 val before = _state.value
@@ -1247,7 +1362,8 @@ class DrawingManager(private val platform: Platform = NoopPlatform) : ProjectSyn
                 // sideways, not grown). Side A/B pick which way.
                 val across = if (element.size.width >= element.size.height) Offset(0f, 1f) else Offset(1f, 0f)
                 val shift = rotatePoint(across, Offset.Zero, element.rotation) * (pixelOffset * direction)
-                element.copy(id = randomId(), center = element.center + shift)
+                val moved = element.copy(id = randomId(), center = element.center + shift)
+                if (element.category == PlanSymbols.WALLS) runWallToWalls(moved, setOf(element.id)) else moved
             }
             else -> null
         }
@@ -1256,6 +1372,97 @@ class DrawingManager(private val platform: Platform = NoopPlatform) : ProjectSyn
             pushUndoSnapshot()
             _state.value = _state.value.copy(elements = _state.value.elements + it)
         }
+    }
+
+    /**
+     * Smart offset (Kal, Nov 27 demo: AutoCAD people think in offsets). A wall's offset copy runs
+     * out to the walls it meets at each end and stops at their near face, the end landing in the
+     * corner, at any angle - no Trim/Extend cleanup afterwards. For each end, the wall it meets is
+     * the crossing wall nearest that end (walls crossing mid-run are left alone, so offsetting an
+     * outside wall in keeps its full length across the partitions). An end with no wall to meet
+     * keeps its length.
+     */
+    private fun runWallToWalls(w: DrawingElement.Symbol, exclude: Set<String>): DrawingElement.Symbol {
+        val horizontal = w.size.width >= w.size.height
+        val thick = minOf(w.size.width, w.size.height)
+        val halfLen = maxOf(w.size.width, w.size.height) / 2f
+        val axis = rotatePoint(if (horizontal) Offset(1f, 0f) else Offset(0f, 1f), Offset.Zero, w.rotation)
+        val perp = Offset(-axis.y, axis.x)
+        // For every other wall the copy's centre line or faces cross: the span (along the copy's
+        // axis, measured from its centre) between that wall's near and far face.
+        val spans = _state.value.elements.filter {
+            it is DrawingElement.Symbol && it.category == PlanSymbols.WALLS && it.id != w.id && it.id !in exclude
+        }.mapNotNull { o ->
+            val ss = o.edgeSegments().flatMap { (p3, p4) ->
+                listOf(0f, thick / 2f, -thick / 2f).mapNotNull { off ->
+                    val a = w.center + perp * off
+                    val (sAlong, u) = lineIntersectionParams(a, a + axis, p3, p4) ?: return@mapNotNull null
+                    if (u in -0.0001f..1.0001f) sAlong else null
+                }
+            }
+            if (ss.isEmpty()) null else ss.min() to ss.max()
+        }
+        fun gap(span: Pair<Float, Float>, at: Float) =
+            if (at < span.first) span.first - at else if (at > span.second) at - span.second else 0f
+        val ahead = spans.filter { it.first > 0.01f }.minByOrNull { gap(it, halfLen) }
+        val behind = spans.filter { it.second < -0.01f }.minByOrNull { gap(it, -halfLen) }
+        val f = ahead?.first ?: halfLen
+        val b = behind?.second ?: -halfLen
+        if (f - b < 1f) return w
+        val len = f - b
+        val center = w.center + axis * ((f + b) / 2f)
+        return w.copy(center = center, size = if (horizontal) Size(len, thick) else Size(thick, len))
+    }
+
+    /**
+     * Runs an edit on the selection (one thing or a group): [edit] gets the selected elements and returns the new
+     * element list and what to leave selected, or null to do nothing. One undo step, then saved.
+     */
+    private fun editSelection(edit: (List<DrawingElement>) -> Pair<List<DrawingElement>, Set<String>>?) {
+        val sel = EditTools.selection(_state.value)
+        if (sel.isEmpty()) return
+        val (elements, selected) = edit(sel) ?: return
+        pushUndoSnapshot()
+        _state.value = _state.value.copy(
+            elements = elements,
+            selectedElementId = selected.singleOrNull(),
+            selectedElementIds = if (selected.size > 1) selected else emptySet()
+        )
+        triggerAutoSave()
+    }
+
+    /** Match properties (tool): the source is what was selected when the tool was picked. */
+    private var matchSourceId: String? = null
+
+    /** Offset one element [distanceIn] inches toward the side [toward] lies on (connector: "offset the east wall 115 in toward the west"). */
+    private fun offsetElementToward(id: String, distanceIn: Float, toward: Offset) {
+        val e = _state.value.elements.find { it.id == id } ?: return
+        val dir: Int = when (e) {
+            is DrawingElement.Line -> {
+                val d = e.end - e.start
+                val perp = Offset(-d.y, d.x)
+                val side = (toward - e.start).let { it.x * perp.x + it.y * perp.y }
+                if (side >= 0f) 1 else -1
+            }
+            is DrawingElement.Symbol -> {
+                val across = if (e.size.width >= e.size.height) Offset(0f, 1f) else Offset(1f, 0f)
+                val a = rotatePoint(across, Offset.Zero, e.rotation)
+                val side = (toward - e.center).let { it.x * a.x + it.y * a.y }
+                if (side >= 0f) 1 else -1
+            }
+            else -> {
+                // Rectangles, circles, ovals: a point outside grows it, inside shrinks it.
+                val b = e.edgeSegments().flatMap { listOf(it.first, it.second) }
+                if (b.isEmpty()) 1 else {
+                    val r = Rect(b.minOf { it.x }, b.minOf { it.y }, b.maxOf { it.x }, b.maxOf { it.y })
+                    if (r.contains(toward)) -1 else 1
+                }
+            }
+        }
+        val prevSel = _state.value.selectedElementId
+        _state.value = _state.value.copy(selectedElementId = id)
+        offsetSelectedElement(distanceIn / 12f, dir)
+        _state.value = _state.value.copy(selectedElementId = prevSel)
     }
 
     private fun Offset.normalize(): Offset {
@@ -1879,7 +2086,7 @@ class DrawingManager(private val platform: Platform = NoopPlatform) : ProjectSyn
             // delta that lands the two points close together but not exactly coincident.
             // (Step 1, picking the "From" point, does its own separate search restricted
             // to the selected element's key points, so excluding it here doesn't affect that.)
-            val bestSnap = if (_state.value.currentTool == DrawingTool.MOVE_PRECISE) {
+            val bestSnap = if (_state.value.currentTool == DrawingTool.MOVE_PRECISE || _state.value.currentTool == DrawingTool.COPY_PRECISE) {
                 findKeyPointSnap(offset, excludeId = _state.value.selectedElementId)
             } else {
                 findSnapPoint(offset)
@@ -2110,6 +2317,27 @@ class DrawingManager(private val platform: Platform = NoopPlatform) : ProjectSyn
                     isRotating = false
                 }
             }
+            DrawingTool.COPY_PRECISE -> {
+                // Copy by points (Dec 6): the first tap picks the base point on the selection (one thing or a group);
+                // every tap after drops a copy with its base point there. The base point stays until another tool.
+                val sel = EditTools.selection(_state.value)
+                val from = _state.value.preciseMoveFromPoint
+                if (sel.isEmpty()) {
+                    val hitElement = findHitElement(offset, resizeThreshold)
+                    _state.value = _state.value.copy(selectedElementId = hitElement?.id)
+                } else if (from == null) {
+                    val keyPoints = sel.flatMap { getElementKeyPoints(it) }
+                    val closest = keyPoints.minByOrNull { (it - offset).getDistance() }
+                    val base = if (closest != null && (closest - offset).getDistance() < resizeThreshold) closest else snappedOffset
+                    _state.value = _state.value.copy(preciseMoveFromPoint = base)
+                } else {
+                    val delta = snappedOffset - from
+                    val copies = sel.map { it.move(delta).withId(randomId()) }
+                    pushUndoSnapshot()
+                    _state.value = _state.value.copy(elements = _state.value.elements + copies)
+                    triggerAutoSave()
+                }
+            }
             DrawingTool.MOVE_PRECISE -> {
                 val selectedId = _state.value.selectedElementId
                 val selectedElement = _state.value.elements.find { it.id == selectedId }
@@ -2189,6 +2417,15 @@ class DrawingManager(private val platform: Platform = NoopPlatform) : ProjectSyn
             // Trim/Extend are single-tap actions, not draw-a-preview-then-release tools like
             // everything above - they act immediately on touch down and have nothing to do on
             // Move/End, so there's no corresponding case for either in moveDrawing/endDrawing.
+            DrawingTool.MATCH -> {
+                val src = _state.value.elements.find { it.id == matchSourceId }
+                val hit = findHitElement(offset, resizeThreshold)
+                if (src != null && hit != null && hit.id != src.id) {
+                    pushUndoSnapshot()
+                    _state.value = _state.value.copy(elements = _state.value.elements.map { if (it.id == hit.id) EditTools.matched(src, it, _state.value) else it })
+                    triggerAutoSave()
+                }
+            }
             DrawingTool.TRIM -> trimAt(offset, resizeThreshold)
             DrawingTool.EXTEND -> extendAt(offset, resizeThreshold)
             else -> {}
@@ -3632,6 +3869,13 @@ class DrawingManager(private val platform: Platform = NoopPlatform) : ProjectSyn
                             val v = parseInches(value) ?: return@map element
                             if (element is DrawingElement.Symbol && v >= 0f) element.copy(properties = element.properties + (property to v)) else element
                         }
+                        // A bay window's settings (Dec 5): framed or factory, side angle, projection, which way out (see PlanSymbols).
+                        PlanSymbols.PROP_BAY_FRAMED, PlanSymbols.PROP_BAY_ANGLE, PlanSymbols.PROP_BAY_PROJ_IN, PlanSymbols.PROP_BAY_OUT -> {
+                            if (element !is DrawingElement.Symbol || !PlanSymbols.isBay(element.symbolName)) return@map element
+                            if (value.isBlank()) return@map element.copy(properties = element.properties - property)
+                            val v = parseInches(value) ?: return@map element
+                            if (v >= 0f) element.copy(properties = element.properties + (property to v)) else element
+                        }
                         // The supplier's rough opening for a door or window (Schedules): blank goes back to Dan's rule.
                         Schedules.PROP_RO_W, Schedules.PROP_RO_H -> {
                             if (element !is DrawingElement.Symbol) return@map element
@@ -4484,6 +4728,49 @@ sealed class DrawingEvent {
     object ExportDxf : DrawingEvent()
     @Serializable
     data class OffsetSelectedElement(val distance: Float, val direction: Int = 1) : DrawingEvent()
+    /** Offset element [elementId] by [distanceIn] inches toward the side point [toward] is on; a wall's copy runs out to the walls it meets (smart offset). */
+    @Serializable
+    data class OffsetElement(
+        val elementId: String,
+        val distanceIn: Float,
+        val toward: Offset
+    ) : DrawingEvent()
+    /** Mirror the selection across the line [from]-[to], or (no line) across its own middle, [axis] "vertical" (left-right) or "horizontal" (up-down). */
+    @Serializable
+    data class MirrorSelection(val axis: String = "vertical", val keepOriginal: Boolean = true, val from: Offset? = null, val to: Offset? = null) : DrawingEvent()
+    /** Copy the selection [dxIn],[dyIn] inches away (x east, y south), [count] times in a row (AutoCAD COPY with a typed distance, multiple). */
+    @Serializable
+    data class CopySelectionBy(val dxIn: Float, val dyIn: Float, val count: Int = 1) : DrawingEvent()
+    /** A rectangular array of the selection: [rows] going south [rowSpacingIn] apart, [columns] going east [columnSpacingIn] apart (negative = the other way). */
+    @Serializable
+    data class ArraySelection(val rows: Int, val columns: Int, val rowSpacingIn: Float, val columnSpacingIn: Float) : DrawingEvent()
+    /** A round (polar) array: [count] in all (the selection is the first), spread over [totalDegrees] about [center], or about the point [radiusIn] south of the selection's middle. */
+    @Serializable
+    data class PolarArraySelection(val count: Int, val totalDegrees: Float = 360f, val center: Offset? = null, val radiusIn: Float = 36f) : DrawingEvent()
+    /** Scale the selection by [factor] about [base] (default its middle). Walls, doors and windows keep their thickness. */
+    @Serializable
+    data class ScaleSelection(val factor: Float, val base: Offset? = null) : DrawingEvent()
+    /** Stretch the selection: its [side] half ("N", "S", "E", "W") moves [distanceIn] inches that way, walls across the middle get longer (negative = shorter). */
+    @Serializable
+    data class StretchSelection(val side: String, val distanceIn: Float) : DrawingEvent()
+    /** AutoCAD STRETCH with a window: everything with points inside [from]-[to] has them moved [dxIn],[dyIn] inches. */
+    @Serializable
+    data class Stretch(val from: Offset, val to: Offset, val dxIn: Float, val dyIn: Float) : DrawingEvent()
+    /** Clean up the corner between the two selected walls or lines (FILLET at 0). */
+    @Serializable
+    object CornerSelection : DrawingEvent()
+    /** Clean up the corner between walls/lines [firstId] (runs through) and [secondId] (butts in). */
+    @Serializable
+    data class Corner(val firstId: String, val secondId: String) : DrawingEvent()
+    /** Give [targetIds] the look and settings of [sourceId] (AutoCAD MATCHPROP); never their size or place. */
+    @Serializable
+    data class MatchProperties(val sourceId: String, val targetIds: Set<String>) : DrawingEvent()
+    /** The Trim tool's tap at [point]: cut the line or wall there back to what crosses it. [reachIn] = how far off it a tap still counts. */
+    @Serializable
+    data class TrimAt(val point: Offset, val reachIn: Float = 6f) : DrawingEvent()
+    /** The Extend tool's tap near an end at [point]: run that end of the line or wall out to the next thing ahead. */
+    @Serializable
+    data class ExtendAt(val point: Offset, val reachIn: Float = 6f) : DrawingEvent()
     @Serializable
     data class ToggleStylusOnlyDrawing(val enabled: Boolean) : DrawingEvent()
     @Serializable
@@ -4597,6 +4884,12 @@ sealed class DrawingEvent {
     /** Switch [switchId] runs exactly the lights and fans [deviceIds] (empty: none), taking them off any other switch. */
     @Serializable
     data class SetSwitchLegs(val switchId: String, val deviceIds: List<String>) : DrawingEvent()
+    /** HVAC to code (HvacCode, Dan Dec 2): supply registers, returns, furnace and AC on the active level, by Dan's rules of thumb. */
+    @Serializable
+    data object HvacToCode : DrawingEvent()
+    /** Sets the house's HVAC rules of thumb (sq ft per ton...) and lays the active level out again. */
+    @Serializable
+    data class SetHvacSettings(val settings: HvacSettings) : DrawingEvent()
     /** Electrical to code (ElectricalCode): every room on the active level, or with [x], [y] (world px) just the room there. */
     @Serializable
     data class ElectricalToCode(val x: Float? = null, val y: Float? = null) : DrawingEvent()

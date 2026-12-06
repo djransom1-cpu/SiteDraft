@@ -88,6 +88,8 @@ function floorLayers(n, name, s) {
 function defaultLayers(s) {
   const out = [];
   if (s.foundation !== "SLAB") out.push({ id: "foundation", name: LABEL.FOUNDATION, trade: "FOUNDATION", levelId: "foundation", visible: true });
+  // The ductwork under the first floor (Dec 2): the basement (or crawl space) duct plan, M-1.
+  if (s.foundation !== "SLAB") out.push({ id: "foundation-mechanical", name: s.foundation === "BASEMENT" ? "Basement ductwork" : "Crawl space ductwork", trade: "MECHANICAL", levelId: "foundation", visible: true });
   const floors = 1 + (s.upperFloors || []).length;
   for (let n = 1; n <= floors; n++) out.push(...floorLayers(n, floorName(s, n), s));
   out.push({ id: "roof-structural", name: LABEL.ROOF_STRUCTURAL, trade: "ROOF_STRUCTURAL", levelId: "roof", visible: true });

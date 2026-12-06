@@ -17,6 +17,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AdsClick
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CallSplit
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CopyAll
@@ -79,6 +80,8 @@ fun ContextCard(
     modifier: Modifier = Modifier,
     /** Dragging the title moves the card (Dan, Nov 27: it covered the item and the action bar). */
     onDrag: (Offset) -> Unit = {},
+    /** Opens the AutoCAD tools panel (Dec 5). */
+    onEditTools: (() -> Unit)? = null,
 ) {
     val drag by androidx.compose.runtime.rememberUpdatedState(onDrag)
     Surface(
@@ -107,6 +110,9 @@ fun ContextCard(
                 IconButton(modifier = Modifier.size(38.dp), onClick = { onEvent(DrawingEvent.RotateSelection(-90f)) }) { Icon(Icons.Default.RotateLeft, contentDescription = "Rotate left 90") }
                 IconButton(modifier = Modifier.size(38.dp), onClick = { onEvent(DrawingEvent.RotateSelection(90f)) }) { Icon(Icons.Default.RotateRight, contentDescription = "Rotate right 90") }
                 IconButton(modifier = Modifier.size(38.dp), onClick = { onEvent(DrawingEvent.ExplodeSelectedElement) }) { Icon(Icons.Default.CallSplit, contentDescription = "Explode") }
+                if (onEditTools != null) IconButton(modifier = Modifier.size(38.dp), onClick = onEditTools) {
+                    Icon(Icons.Default.Build, contentDescription = "AutoCAD tools: mirror, copy, array, scale, stretch, corner, match")
+                }
                 IconButton(modifier = Modifier.size(38.dp), onClick = { onEvent(DrawingEvent.DeleteSelectedElement) }) {
                     Icon(Icons.Default.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error)
                 }
@@ -323,6 +329,7 @@ private fun DoorSection(e: DrawingElement.Symbol, state: CanvasState, onEvent: (
 @Composable
 private fun WindowSection(e: DrawingElement.Symbol, state: CanvasState, onEvent: (DrawingEvent) -> Unit) {
     KindAndSize(e, PlanSymbols.doorWindowGroups.filter { g -> g.sizes.any { PlanSymbols.isWindow(it) } }, state, onEvent)
+    if (PlanSymbols.isBay(e.symbolName)) BaySection(e, state, onEvent)
     Text("Type", style = MaterialTheme.typography.labelLarge)
     val wType = PlanSymbols.windowType(e)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -352,6 +359,37 @@ private fun WindowSection(e: DrawingElement.Symbol, state: CanvasState, onEvent:
     TrimSection(e, window = true, onEvent = onEvent)
 }
 
+/** Bay window (Dec 5): factory unit or framed bay, the side angle, how far it sticks out, which way; the sizes it works out to. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BaySection(e: DrawingElement.Symbol, state: CanvasState, onEvent: (DrawingEvent) -> Unit) {
+    fun set(key: String, v: Float) = onEvent(DrawingEvent.UpdateElementProperty(e.id, key, v.toString()))
+    val framed = PlanSymbols.bayFramed(e)
+    Text("Bay", style = MaterialTheme.typography.labelLarge)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FilterChip(selected = !framed, onClick = { set(PlanSymbols.PROP_BAY_FRAMED, 0f) }, label = { Text("Factory unit") })
+        FilterChip(selected = framed, onClick = { set(PlanSymbols.PROP_BAY_FRAMED, 1f) }, label = { Text("Framed bay") })
+    }
+    val angle = PlanSymbols.bayAngle(e)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (a in PlanSymbols.bayAngles) FilterChip(selected = abs(angle - a) < 0.5f, onClick = { set(PlanSymbols.PROP_BAY_ANGLE, a) },
+            label = { Text("${a.toInt()}° sides") })
+    }
+    InchField("Sticks out past the wall (in)", PlanSymbols.bayProjectionIn(e)) { if (it > 0f) set(PlanSymbols.PROP_BAY_PROJ_IN, it) }
+    val horizontal = e.size.width >= e.size.height
+    val outPos = PlanSymbols.bayOutPositive(e, state)
+    val (negLabel, posLabel) = if (horizontal) "North" to "South" else "West" to "East"
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Out to the", style = MaterialTheme.typography.bodySmall, modifier = Modifier.align(Alignment.CenterVertically))
+        FilterChip(selected = !outPos, onClick = { set(PlanSymbols.PROP_BAY_OUT, 0f) }, label = { Text(negLabel) })
+        FilterChip(selected = outPos, onClick = { set(PlanSymbols.PROP_BAY_OUT, 1f) }, label = { Text(posLabel) })
+    }
+    val sh = PlanSymbols.bayShape(e, state)
+    Text("Centre ${formatInches(sh.frontIn)}\", sides ${formatInches(sh.sideIn)}\" each" +
+        (if (sh.projectionIn < PlanSymbols.bayProjectionIn(e) - 0.1f) " (cut to ${formatInches(sh.projectionIn)}\" out: the opening is too narrow)" else ""),
+        style = MaterialTheme.typography.bodySmall)
+}
+
 /** Wall card (Nov 27): its type (thickness), its length, and the finish on each side, each side named by its room. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -373,6 +411,21 @@ private fun WallSection(e: DrawingElement.Symbol, state: CanvasState, onEvent: (
         label = { Text(if (horizontal) "Length (west end stays)" else "Length (north end stays)") },
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { typedInches(text, state)?.let { onEvent(DrawingEvent.SetWallLength(e.id, it)) } }))
+    // Smart offset (Dec 5): a copy of this wall the typed distance away, run out to the walls it meets.
+    Text("Offset (copy runs wall to wall)", style = MaterialTheme.typography.labelLarge)
+    var offsetText by remember(e.id) { mutableStateOf("") }
+    OutlinedTextField(offsetText, { offsetText = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+        label = { Text("Distance, e.g. 10' 6\"") },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done))
+    val towards = if (horizontal) listOf("North" to Offset(b.center.x, b.top - 1000f * inch), "South" to Offset(b.center.x, b.bottom + 1000f * inch))
+        else listOf("West" to Offset(b.left - 1000f * inch, b.center.y), "East" to Offset(b.right + 1000f * inch, b.center.y))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        for ((label, toward) in towards) {
+            OutlinedButton(modifier = Modifier.weight(1f), enabled = typedInches(offsetText, state) != null, onClick = {
+                typedInches(offsetText, state)?.let { onEvent(DrawingEvent.OffsetElement(e.id, it, toward)) }
+            }) { Text("Offset $label") }
+        }
+    }
     // Each side: the finish over the drywall (Wainscot styles, tile included), named by the room it faces.
     val sides = if (horizontal) listOf(ViewerSide.ABOVE to "North side", ViewerSide.BELOW to "South side")
         else listOf(ViewerSide.LEFT to "West side", ViewerSide.RIGHT to "East side")

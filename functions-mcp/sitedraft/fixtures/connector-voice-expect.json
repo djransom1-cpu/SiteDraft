@@ -1,13 +1,13 @@
 {
   "note": "Written by functions-mcp/test/sitedraft-mcp.test.js; ConnectorCheckTest checks it with the app's code.",
   "kitchenRun": [
-    "4dc60d71-b9e4-47b7-b720-c6be3009f734",
-    "f05e9445-1865-4ed7-9a05-e7774cb73fc8"
+    "226b3150-62e8-43b0-aec7-5d8967ee562d",
+    "c201b00e-8f1e-40ca-ba20-6f8253110acd"
   ],
-  "drawerBase": "f05e9445-1865-4ed7-9a05-e7774cb73fc8",
-  "base": "c242b8fb-3164-472d-8288-ada3b991136e",
-  "rod": "ab0df601-dddf-411a-889f-b3b2b2f540ca",
-  "wallElevation": "1a4392b3-de2b-43b4-bf06-ab61f7ada5f3",
-  "islandElevation": "d61ee529-072d-484b-b732-031da4269a70",
-  "northWall": "786d8a96-55d9-4307-97fc-2fe60ab94f87"
+  "drawerBase": "c201b00e-8f1e-40ca-ba20-6f8253110acd",
+  "base": "42bc7a97-162a-45d7-8ca6-33d0753e9074",
+  "rod": "fc337abd-ce0e-413a-804b-fbb002e48dd3",
+  "wallElevation": "a18a60c9-94cc-4493-9180-b7a3f452c32e",
+  "islandElevation": "75d19a14-a6ba-418e-9ee9-b70a28c21a9c",
+  "northWall": "59a438b3-3699-4ea3-a8d9-93548dac8c54"
 }

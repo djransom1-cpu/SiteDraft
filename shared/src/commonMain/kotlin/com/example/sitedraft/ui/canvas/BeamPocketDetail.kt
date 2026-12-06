@@ -18,8 +18,8 @@ import androidx.compose.ui.geometry.Rect
  * y = minus the elevation above the top of the foundation wall.
  */
 object BeamPocketDetail {
-    private const val BEARING_IN = 4f
-    private const val AIR_IN = 0.5f
+    const val BEARING_IN = 4f
+    const val AIR_IN = 0.5f
     private const val PLATE_T_IN = 0.5f
     private const val SILL_SEAL_IN = 0.25f
     private const val SUBFLOOR_IN = 0.75f

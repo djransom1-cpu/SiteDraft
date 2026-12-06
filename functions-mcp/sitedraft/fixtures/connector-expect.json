@@ -1,24 +1,24 @@
 {
   "note": "Written by functions-mcp/test/sitedraft-mcp.test.js; ConnectorCheckTest checks it with the app's code.",
   "codes": {
-    "a6b019b6-80af-4825-9951-b5a452e34ebf": "B18",
-    "3fbecb54-89fe-4d81-9177-573d9c869ace": "B15",
-    "53f5f744-4eaa-4437-ad35-8c696c9e0e1a": "SB36",
-    "a95b347b-06b8-4048-bf11-0a94aca40a49": "BD18",
-    "af23361a-f4b2-40fc-8a15-d52249a05532": "B15",
-    "7355a781-6748-4a50-84f6-3e9ede974c63": "W1830",
-    "84b597c1-8451-49e1-bf7c-1b3427db4e03": "W1830",
-    "e0dbf7d7-cd63-4e7d-b587-3260c57c856e": "W1830",
-    "7c873e79-c288-46a4-af17-5e9c49b0e3eb": "W2430",
-    "e2037a2a-922f-4aa6-8509-fe56385e48aa": "B24",
-    "cf7d06ae-cb16-43b6-bdf9-2941ec2214cc": "W3018"
+    "15e991d3-7c38-4e87-baca-721f31ef799e": "B18",
+    "ebf4c66c-d702-4cbf-ad9f-48624a3dfe66": "B15",
+    "0d0ff310-b381-425d-a444-5145c56478ba": "SB36",
+    "826ce708-c2f3-48ed-9ae3-1cfc92043cdd": "BD18",
+    "9a04fdd1-a69f-4eeb-99f6-8816dfc43e81": "B15",
+    "a2912f39-75e1-4e62-bd19-a9f0f6b1d266": "W1830",
+    "51e4c1e6-7a20-4ff0-846d-2e006d590dfe": "W1830",
+    "6c35a1e4-8217-490b-a058-f744c73d824d": "W1830",
+    "1ed5001c-32ca-45c1-b095-9f06b3e83d9f": "W2430",
+    "256257c5-768c-48bf-a371-60eebb5b42ef": "B24",
+    "52cacc53-884d-4f92-8534-e33b4e79a8d4": "W3018"
   },
   "window": {
-    "id": "9a1b2e86-5935-4d66-96f7-c36e750df9fb",
+    "id": "1541399e-39b0-4b52-94fc-f2bbe8c6c8d6",
     "fromLeftInsideCornerToCenterIn": 72
   },
   "door": {
-    "id": "6d5079cb-af09-4faa-b204-8d3167eb941a",
+    "id": "0283714e-e014-4448-8c3b-3f3aca61c9a2",
     "fromBottomInsideCornerToEdgeIn": 4,
     "hingeRight": true
   },

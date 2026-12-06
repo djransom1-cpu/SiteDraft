@@ -108,6 +108,19 @@ fun SymbolLibraryPanel(
             Text("Plugs, switches, lights, smoke/CO and bath fans to the job's code. Room card: tap a room to change it.", style = MaterialTheme.typography.bodySmall)
             // The Light layout tool (Dec 1): cans by count or spacing over a room or an area, grouped to move together.
             OutlinedButton(onClick = { onEvent(DrawingEvent.OpenLightLayout()) }, modifier = Modifier.fillMaxWidth()) { Text("Light layout") }
+            // HVAC to code in one press (HvacCode, Dan Dec 2): registers, returns, furnace and AC by his rules of thumb.
+            Text("HVAC to code", style = MaterialTheme.typography.labelLarge)
+            Button(onClick = { onEvent(DrawingEvent.HvacToCode) }, modifier = Modifier.fillMaxWidth()) { Text("Whole floor") }
+            if (state != null) {
+                val hv = state.hvac
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    Text("Sq ft per ton: ${hv.sqftPerTon.toInt()}", Modifier.weight(1f))
+                    OutlinedButton(onClick = { onEvent(DrawingEvent.SetHvacSettings(hv.copy(sqftPerTon = (hv.sqftPerTon - 50f).coerceAtLeast(250f)))) }) { Text("-") }
+                    OutlinedButton(onClick = { onEvent(DrawingEvent.SetHvacSettings(hv.copy(sqftPerTon = (hv.sqftPerTon + 50f).coerceAtMost(900f)))) }) { Text("+") }
+                }
+            }
+            Text("Supply registers at 1 CFM per sq ft, 100 CFM each, under the windows; a return in each bedroom and the main area, 7' up; " +
+                "the furnace and AC sized at the sq ft per ton (lower it for high ceilings). Rules of thumb: check with Manual J.", style = MaterialTheme.typography.bodySmall)
             // Electrical and HVAC (Mep, Dan Nov 27): the kind, then its size.
             if (state != null) SizedCategory(com.example.sitedraft.ui.canvas.Mep.ELECTRICAL, Icons.Default.ElectricBolt, com.example.sitedraft.ui.canvas.Mep.electricalGroups, state, onEvent)
             else SymbolCategory(com.example.sitedraft.ui.canvas.Mep.ELECTRICAL, Icons.Default.ElectricBolt, com.example.sitedraft.ui.canvas.Mep.electrical, onEvent)

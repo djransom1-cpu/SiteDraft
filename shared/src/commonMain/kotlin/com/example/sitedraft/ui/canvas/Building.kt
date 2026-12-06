@@ -622,6 +622,8 @@ object Building {
     fun defaultLayers(s: BuildingSettings): List<Layer> {
         val out = mutableListOf<Layer>()
         if (s.foundation != FoundationType.SLAB) out += Layer(FOUNDATION, LayerTrade.FOUNDATION.label, LayerTrade.FOUNDATION, FOUNDATION)
+        // The ductwork under the first floor (Dan, Dec 2: the duct layout is shown in the basement), its own M sheet.
+        if (s.foundation != FoundationType.SLAB) out += ductLayer(s)
         val floors = 1 + s.upperFloors.size
         for (n in 1..floors) out += floorLayers(n, floorName(s, n), s)
         out += Layer("roof-structural", LayerTrade.ROOF_STRUCTURAL.label, LayerTrade.ROOF_STRUCTURAL, ROOF)
@@ -630,6 +632,12 @@ object Building {
         out += Layer("site", LayerTrade.SITE_PLAN.label, LayerTrade.SITE_PLAN)
         return out
     }
+
+    const val DUCTS = "foundation-mechanical"
+
+    /** The basement (or crawl space) ductwork layer: the supply and return mains, branches and panned joists. */
+    fun ductLayer(s: BuildingSettings) = Layer(DUCTS, if (s.foundation == FoundationType.BASEMENT) "Basement ductwork" else "Crawl space ductwork",
+        LayerTrade.MECHANICAL, FOUNDATION)
 
     fun floorName(s: BuildingSettings, n: Int): String = if (n == 1) "First floor" else s.upperFloors.getOrNull(n - 2)?.name ?: "${ordinal(n)} floor"
 

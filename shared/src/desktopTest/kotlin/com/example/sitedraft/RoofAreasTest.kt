@@ -50,4 +50,29 @@ class RoofAreasTest {
         assertTrue(b.lines.any { it.what == RoofAreas.What.RIDGE && abs(it.a.y - 82.5f) < 1f && abs(it.b.y - 82.5f) < 1f })
         assertTrue(b.labels.any { it.first == "FLAT" })
     }
+
+    /**
+     * Dan, Dec 5: a hip roof on a 30' x 30' house with a 5' x 5' jog out of the north-east corner. The jog's short north
+     * eave used to carry its slope over the whole house; each eave's plane now reaches only between its hips and valleys.
+     * Expected (worked out with Dan): five hips, one valley from the inside corner, two short 5' ridges 12'-6" in.
+     */
+    @Test
+    fun `a hip roof with a jog, five hips, one valley, the ridges at the 25' walls' half span`() {
+        val L = area("Main", listOf(0f to 0f, 300f to 0f, 300f to 60f, 360f to 60f, 360f to 360f, 0f to 360f), listOf(E, E, E, E, E, E), 6f)
+        val st = state(L)
+        val a = RoofAreas.areas(st).single()
+        fun rise(x: Float, y: Float) = RoofAreas.own(a, x, y).first - a.base
+        // On the main north slope, near the north wall: 30" in from it, 15" up (the jog's plane used to make it -15").
+        assertTrue("${rise(100f, 30f)}", abs(rise(100f, 30f) - 15f) < 0.5f)
+        // The two ridges, 150" (12'-6") in: 75" of rise at 6/12.
+        assertTrue("${rise(150f, 200f)}", abs(rise(150f, 200f) - 75f) < 0.5f)
+        assertTrue("${rise(180f, 210f)}", abs(rise(180f, 210f) - 75f) < 0.5f)
+        // The jog's north slope: 40" in from its eave.
+        assertTrue("${rise(300f, 100f)}", abs(rise(300f, 100f) - 20f) < 0.5f)
+        val b = RoofAreas.built(st)!!
+        val kinds = b.lines.map { it.what }.toSet()
+        assertTrue("valley: $kinds", RoofAreas.What.VALLEY in kinds)
+        assertTrue("ridge: $kinds", RoofAreas.What.RIDGE in kinds)
+        assertTrue("hips: $kinds", RoofAreas.What.HIP in kinds)
+    }
 }

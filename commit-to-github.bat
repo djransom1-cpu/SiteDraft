@@ -4,7 +4,7 @@ rem commit-message.txt, then pushes. Backups, logs and screenshots are left out.
 cd /d "%~dp0"
 call :main > commit-to-github.log 2>&1
 type commit-to-github.log
-pause
+if not defined CLAUDE_RUNNER pause
 exit /b
 
 :main

@@ -21,6 +21,8 @@ fun FloatingActionBar(
     // Several objects selected that aren't one saved group yet / a group is in the selection.
     canGroup: Boolean = false,
     canUngroup: Boolean = false,
+    // AutoCAD tools (Dec 5): Mirror, Copy by distance, Array, Scale, Stretch, Corner, Match.
+    onEditTools: (() -> Unit)? = null,
     onEvent: (DrawingEvent) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
@@ -65,6 +67,10 @@ fun FloatingActionBar(
             // COPY
             IconButton(onClick = { onEvent(DrawingEvent.DuplicateSelectedElement) }) {
                 Icon(Icons.Default.CopyAll, contentDescription = "Copy")
+            }
+
+            if (onEditTools != null) {
+                IconButton(onClick = onEditTools) { Icon(Icons.Default.Build, contentDescription = "AutoCAD tools: mirror, copy, array, scale, stretch, corner, match") }
             }
 
             // ROTATE a quarter turn either way - works on a box-selected group too (the whole

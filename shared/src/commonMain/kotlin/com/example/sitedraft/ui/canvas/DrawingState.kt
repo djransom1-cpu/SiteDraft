@@ -26,7 +26,11 @@ import kotlin.math.roundToInt
 enum class DrawingTool {
     PEN, ERASER, LINE, RECTANGLE, CIRCLE, SELECT, SYMBOL, DIMENSION, TEXT, OVAL, TRIANGLE, OFFSET, MARKER, PENCIL, MOVE, MOVE_PRECISE, TRIM, EXTEND,
     // Hand tool: any pointer drags the view around; wheel/pinch still zoom.
-    PAN
+    PAN,
+    // Match properties (Dec 5): tap things to give them the look of the one selected when the tool was picked.
+    MATCH,
+    // Copy by picking points (Dec 6): tap a base point on the selected thing, then each spot a copy goes (AutoCAD COPY, multiple).
+    COPY_PRECISE
 }
 
 @Serializable
@@ -411,11 +415,12 @@ data class CanvasState(
     val selectedElementId: String? = null,
     val currentTool: DrawingTool = DrawingTool.PEN,
     @Serializable(with = ColorSerializer::class)
-    val currentColor: Color = Color.White,
+    val currentColor: Color = Color.Black,
     val currentStrokeWidth: Float = 2f,
-    val background: DrawingBackground = DrawingBackground.GRID,
+    // Dan's rule (Dec 5 2026): the screen starts white with no grid; blueprint and the grid are a choice in Settings.
+    val background: DrawingBackground = DrawingBackground.PLAIN,
     @Serializable(with = ColorSerializer::class)
-    val backgroundColor: Color = Color(0xFF003366), // Blueprint Blue
+    val backgroundColor: Color = Color.White,
     val dimensionFormat: DimensionFormat = DimensionFormat.ARCHITECTURAL,
     // Cabinet codes (W2430, BD18...) drawn on the plan's cabinets.
     val showCabinetLabels: Boolean = true,
@@ -491,6 +496,8 @@ data class CanvasState(
     val cabinetSpecs: List<CabinetSpec> = emptyList(),
     // Each room's electrical choices (ElectricalCode, Nov 27).
     val roomElectrical: List<RoomElectrical> = emptyList(),
+    // The house's HVAC rules of thumb (HvacCode, Dan Dec 2): sq ft per ton and the like.
+    val hvac: HvacSettings = HvacSettings(),
     // Who the job is for (SheetSetBuilder.ProjectType name, Nov 28): it picks the sheet set's starting checklist. Blank = not picked.
     val projectType: String = "",
     // The sheet set checklist (SheetSetBuilder.Group names) as ticked; null = the project type's preset.

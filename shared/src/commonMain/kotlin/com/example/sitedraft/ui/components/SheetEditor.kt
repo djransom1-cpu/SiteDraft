@@ -222,7 +222,9 @@ internal fun AddViewChoices(state: CanvasState, existing: SheetLayout?, onDetail
             SheetViewKind.COVER_TITLE to "Cover title", SheetViewKind.PAINT_SCHEDULE to "Paint schedule",
             SheetViewKind.FINISH_SCHEDULE to "Finish schedule", SheetViewKind.TRIM_SCHEDULE to "Trim schedule",
             SheetViewKind.CABINET_SCHEDULE to "Cabinet & countertop schedule", SheetViewKind.APPLIANCE_SCHEDULE to "Appliance schedule",
-            SheetViewKind.PLUMBING_SCHEDULE to "Plumbing fixture schedule").forEach { (kind, label) ->
+            SheetViewKind.PLUMBING_SCHEDULE to "Plumbing fixture schedule",
+            SheetViewKind.HVAC_NOTES to "Mechanical notes", SheetViewKind.HVAC_AIR_SCHEDULE to "Air distribution (CFM) schedule",
+            SheetViewKind.HVAC_EQUIPMENT_SCHEDULE to "HVAC equipment schedule").forEach { (kind, label) ->
             if (existing == null || existing.views.none { it.kind == kind }) {
                 OutlinedButton(onClick = { onPick(SheetView(kind = kind, title = label), false) }) { Text(label) }
             }

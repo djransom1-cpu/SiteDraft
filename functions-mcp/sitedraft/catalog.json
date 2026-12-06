@@ -101,7 +101,10 @@
             "Opening 6'-0\"",
             "Window 3'-0\"",
             "Window 4'-0\"",
-            "Window 6'-0\""
+            "Window 6'-0\"",
+            "Window Bay 6'-0\"",
+            "Window Bay 8'-0\"",
+            "Window Bay 10'-0\""
         ],
         "Cabinets": [
             "Base 12\"",
@@ -475,6 +478,18 @@
         ],
         "Window 6'-0\"": [
             72.0,
+            6.0
+        ],
+        "Window Bay 6'-0\"": [
+            72.0,
+            6.0
+        ],
+        "Window Bay 8'-0\"": [
+            96.0,
+            6.0
+        ],
+        "Window Bay 10'-0\"": [
+            120.0,
             6.0
         ],
         "2x4 Wall": [
@@ -1125,11 +1140,23 @@
             12.0,
             3.0
         ],
+        "Toe-Kick Register 3x12": [
+            12.0,
+            3.0
+        ],
         "Return Grille 6x14": [
             14.0,
             3.0
         ],
         "Return Grille 6x30": [
+            30.0,
+            3.0
+        ],
+        "Return Grille 12x14": [
+            14.0,
+            3.0
+        ],
+        "Return Grille 12x30": [
             30.0,
             3.0
         ],
@@ -1161,9 +1188,21 @@
             120.0,
             20.0
         ],
+        "Duct Trunk 8x30": [
+            120.0,
+            30.0
+        ],
         "Duct Trunk 10x24": [
             120.0,
             24.0
+        ],
+        "Duct Trunk 10x30": [
+            120.0,
+            30.0
+        ],
+        "Duct Trunk 12x30": [
+            120.0,
+            30.0
         ],
         "Round Duct 4\"": [
             120.0,
@@ -1220,6 +1259,14 @@
         "Duct End Cap": [
             4.0,
             12.0
+        ],
+        "Volume Damper": [
+            4.0,
+            8.0
+        ],
+        "Panned Joist": [
+            120.0,
+            14.5
         ],
         "Cold Water 1/2\"": [
             120.0,
@@ -1508,6 +1555,13 @@
                         "visible": true
                     },
                     {
+                        "id": "foundation-mechanical",
+                        "name": "Basement ductwork",
+                        "trade": "MECHANICAL",
+                        "levelId": "foundation",
+                        "visible": true
+                    },
+                    {
                         "id": "floor1-structural",
                         "name": "First floor structural",
                         "trade": "FLOOR_STRUCTURAL",
@@ -1700,6 +1754,13 @@
                         "id": "foundation",
                         "name": "Foundation and foundation walls",
                         "trade": "FOUNDATION",
+                        "levelId": "foundation",
+                        "visible": true
+                    },
+                    {
+                        "id": "foundation-mechanical",
+                        "name": "Basement ductwork",
+                        "trade": "MECHANICAL",
                         "levelId": "foundation",
                         "visible": true
                     },
@@ -1932,6 +1993,13 @@
                         "id": "foundation",
                         "name": "Foundation and foundation walls",
                         "trade": "FOUNDATION",
+                        "levelId": "foundation",
+                        "visible": true
+                    },
+                    {
+                        "id": "foundation-mechanical",
+                        "name": "Crawl space ductwork",
+                        "trade": "MECHANICAL",
                         "levelId": "foundation",
                         "visible": true
                     },

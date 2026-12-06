@@ -206,6 +206,202 @@ object DerivedLayers {
         return Rect(w.center.x - ww / 2f, w.center.y - hh / 2f, w.center.x + ww / 2f, w.center.y + hh / 2f)
     }
 
+    /**
+     * One side of the house outline the exterior walls close in (Dan, Dec 5), on the line [at] (y for an across side, x
+     * for an up-and-down one) from [from] to [to]. [outward] is +1 when the outside is toward +x/+y. [startCorner] and
+     * [endCorner]: 1 an outside corner, -1 an inside corner (a jog), 0 a joint between two walls along one side.
+     */
+    internal class OutlineEdge(val horizontal: Boolean, val at: Float, val from: Float, val to: Float, val outward: Float,
+                               val startCorner: Int, val endCorner: Int)
+
+    /**
+     * The closed outline round the outside of [walls] (their outside faces), one edge per side; null when the walls don't
+     * close in a room (a gap at a corner), so the caller can fall back to wall by wall. Wall edges within [snap] count as one.
+     */
+    internal fun outline(walls: List<Rect>, snap: Float): List<OutlineEdge>? {
+        val g = houseGrid(walls, snap) ?: return null
+        return regionEdges(g.xs, g.ys) { i, j -> !g.outside[i][j] }
+    }
+
+    /** [walls] on a grid of their own edge lines: which cells are outside the house (the rest is walls and rooms). */
+    private class HouseGrid(val xs: List<Float>, val ys: List<Float>, val outside: Array<BooleanArray>)
+
+    private fun houseGrid(walls: List<Rect>, snap: Float): HouseGrid? {
+        if (walls.isEmpty()) return null
+        fun axis(v: List<Float>): List<Float> {
+            val lines = mutableListOf<Float>()
+            for (x in v.sorted()) if (lines.isEmpty() || x - lines.last() > snap) lines += x
+            return lines
+        }
+        val xs = axis(walls.flatMap { listOf(it.left, it.right) })
+        val ys = axis(walls.flatMap { listOf(it.top, it.bottom) })
+        val nx = xs.size - 1
+        val ny = ys.size - 1
+        if (nx < 1 || ny < 1) return null
+        fun ix(x: Float) = xs.indices.minBy { abs(xs[it] - x) }
+        fun iy(y: Float) = ys.indices.minBy { abs(ys[it] - y) }
+        val wall = Array(nx) { BooleanArray(ny) }
+        for (r in walls) for (i in ix(r.left) until ix(r.right)) for (j in iy(r.top) until iy(r.bottom)) wall[i][j] = true
+        // Outside: the open cells reachable from the edge of the grid.
+        val outside = Array(nx) { BooleanArray(ny) }
+        val todo = ArrayDeque<Int>()
+        for (i in 0 until nx) for (j in 0 until ny)
+            if ((i == 0 || j == 0 || i == nx - 1 || j == ny - 1) && !wall[i][j]) { outside[i][j] = true; todo.addLast(i * ny + j) }
+        while (todo.isNotEmpty()) {
+            val c = todo.removeLast()
+            val i = c / ny
+            val j = c % ny
+            for ((di, dj) in listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)) {
+                val a = i + di
+                val b = j + dj
+                if (a in 0 until nx && b in 0 until ny && !wall[a][b] && !outside[a][b]) { outside[a][b] = true; todo.addLast(a * ny + b) }
+            }
+        }
+        // No room closed in: the walls leave a gap somewhere.
+        if ((0 until nx).none { i -> (0 until ny).any { j -> !wall[i][j] && !outside[i][j] } }) return null
+        return HouseGrid(xs, ys, outside)
+    }
+
+    /** The outline of the cells [inside] says are in, on the grid [xs] x [ys]: one edge per side, corners marked. */
+    internal fun regionEdges(xs: List<Float>, ys: List<Float>, inside: (Int, Int) -> Boolean): List<OutlineEdge> {
+        val nx = xs.size - 1
+        val ny = ys.size - 1
+        fun house(i: Int, j: Int) = i in 0 until nx && j in 0 until ny && inside(i, j)
+        fun corner(inHouse: Boolean) = if (inHouse) -1 else 1
+        val out = mutableListOf<OutlineEdge>()
+        // Across sides, on the line between rows j - 1 and j.
+        for (j in 0..ny) {
+            var i = 0
+            while (i < nx) {
+                val above = house(i, j - 1)
+                val below = house(i, j)
+                if (above == below) { i++; continue }
+                var e = i
+                while (e < nx && house(e, j - 1) == above && house(e, j) == below) e++
+                val row = if (below) j else j - 1
+                out += OutlineEdge(true, ys[j], xs[i], xs[e], if (below) -1f else 1f, corner(house(i - 1, row)), corner(house(e, row)))
+                i = e
+            }
+        }
+        // Up-and-down sides, on the line between columns i - 1 and i.
+        for (i in 0..nx) {
+            var j = 0
+            while (j < ny) {
+                val left = house(i - 1, j)
+                val right = house(i, j)
+                if (left == right) { j++; continue }
+                var e = j
+                while (e < ny && house(i - 1, e) == left && house(i, e) == right) e++
+                val col = if (right) i else i - 1
+                out += OutlineEdge(false, xs[i], ys[j], ys[e], if (right) -1f else 1f, corner(house(col, j - 1)), corner(house(col, e)))
+                j = e
+            }
+        }
+        return out
+    }
+
+    /** The outline of [base] with [holes] taken out of it (a joist bay less its notches). */
+    internal fun rectRegionEdges(base: Rect, holes: List<Rect>): List<OutlineEdge> {
+        // Lines a hair apart (rounding, Dan Dec 5: a sliver along the bay's edge got a rim of its own) count as one.
+        fun lines(v: List<Float>, lo: Float, hi: Float): List<Float> {
+            val out = mutableListOf<Float>()
+            for (x in (listOf(lo, hi) + v.map { it.coerceIn(lo, hi) }).sorted()) if (out.isEmpty() || x - out.last() > 0.5f) out += x
+            out[out.size - 1] = hi
+            return out
+        }
+        val xs = lines(holes.flatMap { listOf(it.left, it.right) }, base.left, base.right)
+        val ys = lines(holes.flatMap { listOf(it.top, it.bottom) }, base.top, base.bottom)
+        return regionEdges(xs, ys) { i, j ->
+            val c = Offset((xs[i] + xs[i + 1]) / 2f, (ys[j] + ys[j + 1]) / 2f)
+            holes.none { it.contains(c) }
+        }
+    }
+
+    /**
+     * The parts of the box round the house that aren't house (Dan, Dec 5: a jog's notch), page px: where the first-floor
+     * framing laid over that box must leave out. Empty when the walls don't close in a room.
+     */
+    internal fun notches(walls: List<Rect>, snap: Float): List<Rect> {
+        val g = houseGrid(walls, snap) ?: return emptyList()
+        val nx = g.xs.size - 1
+        val ny = g.ys.size - 1
+        val runs = mutableListOf<Rect>()
+        for (i in 0 until nx) {
+            var j = 0
+            while (j < ny) {
+                if (!g.outside[i][j]) { j++; continue }
+                var e = j
+                while (e < ny && g.outside[i][e]) e++
+                runs += Rect(g.xs[i], g.ys[j], g.xs[i + 1], g.ys[e])
+                j = e
+            }
+        }
+        // Side by side runs of the same height make one notch.
+        val merged = mutableListOf<Rect>()
+        for (r in runs.sortedWith(compareBy({ it.top }, { it.bottom }, { it.left }))) {
+            val last = merged.lastOrNull()
+            if (last != null && abs(last.top - r.top) < 0.01f && abs(last.bottom - r.bottom) < 0.01f && abs(last.right - r.left) < 0.01f)
+                merged[merged.size - 1] = Rect(last.left, last.top, r.right, last.bottom)
+            else merged += r
+        }
+        return merged
+    }
+
+    /**
+     * The strip along [e] between [inner] and [outer] off its line (positive outward), from [from] to [to] along it. The
+     * across sides own the corners, outside and inside (jog) corners alike; the up-and-down sides stop against them, so
+     * the strips round the outline close every corner with no gaps or overlaps. A corner 0 (a joint) just ends there.
+     */
+    internal fun bandPiece(e: OutlineEdge, inner: Float, outer: Float, from: Float = e.from, to: Float = e.to,
+                           startCorner: Int = e.startCorner, endCorner: Int = e.endCorner): Rect {
+        val a1 = if (e.horizontal) when (startCorner) { 1 -> from - outer; -1 -> from + inner; else -> from }
+            else when (startCorner) { 1 -> from - inner; -1 -> from + outer; else -> from }
+        val a2 = if (e.horizontal) when (endCorner) { 1 -> to + outer; -1 -> to - inner; else -> to }
+            else when (endCorner) { 1 -> to + inner; -1 -> to - outer; else -> to }
+        val c1 = e.at + e.outward * inner
+        val c2 = e.at + e.outward * outer
+        return if (e.horizontal) Rect(a1, minOf(c1, c2), a2, maxOf(c1, c2)) else Rect(minOf(c1, c2), a1, maxOf(c1, c2), a2)
+    }
+
+    /** A band [depth] wide round the outside of the outline [walls] close in (Dan, Dec 5: the brick and its ledge). */
+    internal fun outsideBand(walls: List<Rect>, depth: Float, snap: Float): List<Rect> =
+        if (depth <= 0f) emptyList() else outline(walls, snap)?.map { bandPiece(it, 0f, depth) }?.filter { it.width > 0.01f && it.height > 0.01f } ?: emptyList()
+
+    /** A wall's share of the outline: the side its outside face is on, the stretch of it that's this wall's, and the ends. */
+    private class Share(val edge: OutlineEdge, val from: Float, val to: Float, val startCorner: Int, val endCorner: Int)
+
+    /**
+     * Each exterior wall's share of the [edges] (Dan, Dec 5): the side its outside face lies on (the most of it); walls
+     * along one side split it where they meet, the ends of the side keep its corners. A wall on no side gets none.
+     */
+    private fun shares(walls: List<DrawingElement.Symbol>, edges: List<OutlineEdge>, snap: Float): Map<String, Share> {
+        val byEdge = mutableMapOf<OutlineEdge, MutableList<Pair<DrawingElement.Symbol, Rect>>>()
+        for (w in walls) {
+            val r = wallRect(w)
+            val horizontal = r.width >= r.height
+            val best = edges.filter { it.horizontal == horizontal }.mapNotNull { e ->
+                val onLine = if (horizontal) abs(r.top - e.at) < snap || abs(r.bottom - e.at) < snap else abs(r.left - e.at) < snap || abs(r.right - e.at) < snap
+                val lo = if (horizontal) r.left else r.top
+                val hi = if (horizontal) r.right else r.bottom
+                val overlap = minOf(hi, e.to) - maxOf(lo, e.from)
+                if (onLine && overlap > snap) e to overlap else null
+            }.maxByOrNull { it.second }?.first ?: continue
+            byEdge.getOrPut(best) { mutableListOf() } += w to r
+        }
+        val out = mutableMapOf<String, Share>()
+        for ((e, ws) in byEdge) {
+            val sorted = ws.sortedBy { (_, r) -> if (e.horizontal) r.center.x else r.center.y }
+            for ((k, wr) in sorted.withIndex()) {
+                fun lo(r: Rect) = if (e.horizontal) r.left else r.top
+                fun hi(r: Rect) = if (e.horizontal) r.right else r.bottom
+                val from = if (k == 0) e.from else (hi(sorted[k - 1].second) + lo(wr.second)) / 2f
+                val to = if (k == sorted.size - 1) e.to else (hi(wr.second) + lo(sorted[k + 1].second)) / 2f
+                out[wr.first.id] = Share(e, from, to, if (k == 0) e.startCorner else 0, if (k == sorted.size - 1) e.endCorner else 0)
+            }
+        }
+        return out
+    }
+
     /** Everything the plan calls for, before stamping. */
     fun build(state: CanvasState): List<DrawingElement.Symbol> {
         val s = state.building
@@ -280,20 +476,24 @@ object DerivedLayers {
             // centred under the wall unless set (Nov 23, the code rule), [footingWidthIn] wide.
             val p = Building.footingProjections(s).first * inch
             val outer = footprint.inflate(ledge)
+            // The outline of the house (Dan, Dec 5): each wall's foundation wall and footing run to the real corners of
+            // the house, jogs included, not to the corners of the box round it. Walls that leave a gap fall back to that.
+            val edges = outline(exterior.map { wallRect(it) }, inch / 2f)
+            val share = if (edges == null) emptyMap() else shares(exterior, edges, inch / 2f)
             for (ew in exterior) {
                 val r = wallRect(ew)
                 val vertical = r.height > r.width
-                val center: Offset
-                val wallSize: Size
-                val footCenter: Offset
-                val footSize: Size
+                var center: Offset
+                var wallSize: Size
+                var footCenter: Offset
+                var footSize: Size
                 // One continuous footing round the house (Dan, Nov 22): the long sides run to the outside
                 // corners and own them; the short sides stop against them, no overlaps. An end away from a
                 // corner (a side built of several walls) just meets the next piece.
                 val tol = t + 2f * inch
-                val joinStart: Int
-                val joinEnd: Int
-                val innerSign: Float
+                var joinStart: Int
+                var joinEnd: Int
+                var innerSign: Float
                 // Anchor bolts stay down the middle of the wall under the framing, not the brick.
                 var boltLine: Offset
                 var boltLen: Float
@@ -340,14 +540,32 @@ object DerivedLayers {
                     joinEnd = if (atEnd) Structure.JOIN_BUTT else 0
                     innerSign = inward
                 }
+                // At an inside corner the piece round the corner meets the footing on its outside (Dan, Dec 5).
+                var outCut = 0
+                share[ew.id]?.let { sh ->
+                    val e = sh.edge
+                    val fwR = bandPiece(e, -t0, ledge, sh.from, sh.to, sh.startCorner, sh.endCorner)
+                    center = fwR.center
+                    wallSize = fwR.size
+                    val ftR = bandPiece(e, ledge + p - f, ledge + p, sh.from, sh.to, sh.startCorner, sh.endCorner)
+                    footCenter = ftR.center
+                    footSize = ftR.size
+                    fun join(c: Int) = if (c == 0) 0 else if (e.horizontal) Structure.JOIN_OWN else Structure.JOIN_BUTT
+                    joinStart = join(sh.startCorner)
+                    joinEnd = join(sh.endCorner)
+                    innerSign = -e.outward
+                    outCut = (if (sh.startCorner < 0) 1 else 0) + (if (sh.endCorner < 0) 2 else 0)
+                    boltLine = if (e.horizontal) Offset(r.center.x, e.at - e.outward * t0 / 2f) else Offset(e.at - e.outward * t0 / 2f, r.center.y)
+                }
                 out += symbol("fw:${ew.id}", s.foundationWall.symbol, PlanSymbols.WALLS, center, wallSize, foundationLayer)
-                // Anchor bolts down the middle of the wall: [anchorBoltEndIn] from each end, then
-                // evenly spaced no more than [anchorBoltSpacingIn] apart (Dan: 12", 32").
-                ledgeStrip?.let { ls ->
+                // Walls off the outline (a gap somewhere): the ledge and brick wall by wall, as before.
+                if (edges == null) ledgeStrip?.let { ls ->
                     out += symbol("bl:${ew.id}", Structure.BRICK_LEDGE, Structure.FOUNDATION, ls.center, ls.size, foundationLayer)
-                    // The brick itself on the floor plan, outside the framing (Dan, Nov 27).
                     out += symbol("bv:${ew.id}", Structure.BRICK_VENEER, Structure.FOUNDATION, ls.center, ls.size, Building.FLOOR1_PLAN)
                 }
+                // Anchor bolts down the middle of the wall: [anchorBoltEndIn] from each end, then
+                // evenly spaced no more than [anchorBoltSpacingIn] apart (Dan: 12", 32").
+                // The brick ledge and the brick on the plan are made below, as one band round the house (Dan, Dec 5).
                 val len = boltLen
                 for ((i, a) in anchorBolts(len / inch, s.anchorBoltEndIn, s.anchorBoltSpacingIn).withIndex()) {
                     val along = a * inch - len / 2f
@@ -360,7 +578,15 @@ object DerivedLayers {
                         // Drain tile on basement footings (Dan): Form-A-Drain unless picked otherwise.
                         Structure.DRAIN to if (s.foundation != FoundationType.BASEMENT) 0f else if (s.drainTile == DrainTile.FORM_A_DRAIN) 1f else 2f,
                         // Its rebar, for the callout (Nov 28).
-                        Structure.REBAR to s.rebarSize.toFloat(), Structure.BARS_TOP to s.footingBarsTop.toFloat(), Structure.BARS_BOT to s.footingBarsBottom.toFloat()))
+                        Structure.REBAR to s.rebarSize.toFloat(), Structure.BARS_TOP to s.footingBarsTop.toFloat(), Structure.BARS_BOT to s.footingBarsBottom.toFloat()) +
+                        (if (outCut != 0) mapOf(Structure.OUT_CUT to outCut.toFloat()) else emptyMap()))
+            }
+            // The brick ledge, and the brick itself on the floor plan (Dan, Nov 27), as one continuous band round the
+            // outside of the framing (Dan, Dec 5): traced from the closed outline the exterior walls make, not cut to each
+            // wall's own length, so every corner closes and a jog's brick starts at the framing, on the outside.
+            if (ledge > 0f && edges != null) for ((i, band) in edges.map { bandPiece(it, 0f, ledge) }.withIndex()) {
+                out += symbol("bl:o$i", Structure.BRICK_LEDGE, Structure.FOUNDATION, band.center, band.size, foundationLayer)
+                out += symbol("bv:o$i", Structure.BRICK_VENEER, Structure.FOUNDATION, band.center, band.size, Building.FLOOR1_PLAN)
             }
             // Porches on the first-floor plan (Porches, Nov 23): their footings, walls, piers and posts.
             val porches = state.elements.filterIsInstance<DrawingElement.Symbol>().filter {
@@ -407,8 +633,10 @@ object DerivedLayers {
         val design = StructuralDesign.design(state)
         val main = design?.beams?.firstOrNull()
         val sectionIndex = main?.shape?.let { sh -> SteelEngine.AISC_DATABASE.indexOf(sh) } ?: -1
+        // The jog's notches (Dan, Dec 5): the framing stops at the real outline, not the box round it.
+        val bayNotches = notches(exterior.map { wallRect(it) }, inch / 2f)
         val bay = symbol("bay:floor1", Structure.JOIST_BAY, Structure.FRAMING, footprint.center, footprint.size, structuralLayer,
-            mapOf(
+            Structure.notchProps(bayNotches.map { it.translate(-footprint.center) }, inch) + mapOf(
                 Structure.SPACING to 16f,
                 Structure.JOIST to Structure.joistCodeFor(s.joistDepthIn).toFloat(),
                 Structure.DIRECTION to if (joistsUpDown) 1f else 0f,
@@ -451,6 +679,23 @@ object DerivedLayers {
         val wallIn = Building.foundationWallIn(s) * inch
         layout.beams.forEachIndexed { i, b ->
             val db = design?.beams?.getOrNull(i)
+            // A beam pocket in the foundation wall at each end of the beam (Dan, Dec 5): the beam's flange plus 1/2" each
+            // side across, 4" of bearing and 1/2" air space into the wall; only where a foundation wall is there to take it.
+            if (foundationLayer != null) {
+                val bfIn = (db?.shape?.bf ?: main?.shape?.bf ?: 4.0).toFloat()
+                val across = (bfIn + 1f) * inch
+                val deep = (BeamPocketDetail.BEARING_IN + BeamPocketDetail.AIR_IN) * inch
+                val inside = layout.width / 2f - wallIn
+                for ((k, room) in listOf(1f, -1f).withIndex()) {
+                    val at = page(b, -room * (inside + deep / 2f))
+                    val inWall = out.any { e -> e.id.startsWith(GEN_PREFIX + "fw:") &&
+                        abs(e.center.x - at.x) <= e.size.width / 2f && abs(e.center.y - at.y) <= e.size.height / 2f }
+                    if (!inWall) continue
+                    out += symbol("pocket:b$i:$k", Structure.BEAM_POCKET, Structure.FOUNDATION, at,
+                        if (layout.alongX) Size(across, deep) else Size(deep, across), foundationLayer,
+                        mapOf(Structure.INNER to room, Structure.DIRECTION to if (layout.alongX) 1f else 0f))
+                }
+            }
             if (db == null) {
                 postsUnder("b$i", b, -layout.width / 2f + wallIn, layout.width / 2f - wallIn,
                     spans = StructuralDesign.postSpans((layout.width - 2f * wallIn) / inch / 12f, StructuralDesign.spacingFt(s.structure)))
@@ -473,7 +718,8 @@ object DerivedLayers {
 
         // Blocking between the last joist and the rim along the outside walls that run with the joists (Dan, Nov 23):
         // 16" o.c., matching the stud layout above.
-        out += rimLadders("house", footprint.center, layout, inch, structuralLayer, color, skipEdge = null)
+        out += rimLadders("house", footprint.center, layout, inch, structuralLayer, color, skipEdge = null,
+            notches = bayNotches.map { it.translate(-footprint.center) })
         // Joist lines (cross positions in the bay frame), edges included.
         val joistLines = (listOf(-layout.width / 2f) + layout.joists + listOf(layout.width / 2f)).sorted()
         for (w in walls) {
@@ -704,19 +950,54 @@ object DerivedLayers {
         return done.map { Rect(it.x1, it.y1, it.x2, it.y2) }.filter { it.width >= min && it.height >= min }
     }
 
-    private fun rimLadders(key: String, center: Offset, layout: Structure.BayLayout, inch: Float, layer: String, color: androidx.compose.ui.graphics.Color, skipEdge: Int?): List<DrawingElement.Symbol> {
+    private fun rimLadders(key: String, center: Offset, layout: Structure.BayLayout, inch: Float, layer: String, color: androidx.compose.ui.graphics.Color, skipEdge: Int?,
+                           notches: List<Rect> = emptyList()): List<DrawingElement.Symbol> {
         if (layout.joists.isEmpty()) return emptyList()
         val out = mutableListOf<DrawingElement.Symbol>()
+        // Notches (Dan, Dec 5) in along/cross terms: the blocking stops at them, and their sides that run with the joists
+        // (outside walls too) get blocking of their own.
+        val cuts = notches.map { r -> if (layout.alongX) Rect(r.left, r.top, r.right, r.bottom) else Rect(r.top, r.left, r.bottom, r.right) }
+        fun ladder(id: String, cross: Float, gap: Float, a1: Float, a2: Float) {
+            if (a2 - a1 < inch * 12f) return
+            val mid = (a1 + a2) / 2f
+            val at = if (layout.alongX) center + Offset(mid, cross) else center + Offset(cross, mid)
+            val len = a2 - a1
+            val size = if (layout.alongX) Size(len, gap) else Size(gap, len)
+            out += DrawingElement.Symbol(id = GEN_PREFIX + id, symbolName = Structure.LADDER, category = Structure.FRAMING,
+                center = at, size = size, color = color, layerId = layer,
+                properties = mapOf("widthInches" to size.width / inch, "depthInches" to size.height / inch, Structure.BLOCKS to Structure.DEFAULT_LADDER_BLOCKS_IN))
+        }
+        /** [a1]..[a2] less the notches that reach cross line [c]. */
+        fun open(c: Float, a1: Float, a2: Float): List<Pair<Float, Float>> {
+            var spans = listOf(a1 to a2)
+            for (n in cuts.filter { c >= it.top - 0.5f && c <= it.bottom + 0.5f }) spans = spans.flatMap { (x, y) ->
+                listOf(x to minOf(y, n.left), maxOf(x, n.right) to y).filter { it.second - it.first > 0.5f }
+            }
+            return spans
+        }
+        val halfL = layout.length / 2f
         for ((sign, edge, next) in listOf(Triple(-1, -layout.width / 2f, layout.joists.first()), Triple(1, layout.width / 2f, layout.joists.last()))) {
             if (sign == skipEdge) continue
             val gap = abs(next - edge)
             if (gap < inch) continue
             val cross = (edge + next) / 2f
-            val at = if (layout.alongX) center + Offset(0f, cross) else center + Offset(cross, 0f)
-            val size = if (layout.alongX) Size(layout.length, gap) else Size(gap, layout.length)
-            out += DrawingElement.Symbol(id = GEN_PREFIX + "rim:$key:${if (sign < 0) "a" else "b"}", symbolName = Structure.LADDER, category = Structure.FRAMING,
-                center = at, size = size, color = color, layerId = layer,
-                properties = mapOf("widthInches" to size.width / inch, "depthInches" to size.height / inch, Structure.BLOCKS to Structure.DEFAULT_LADDER_BLOCKS_IN))
+            val tag = if (sign < 0) "a" else "b"
+            val spans = open(edge, -halfL, halfL)
+            if (spans.size == 1 && spans[0].first <= -halfL + 0.5f && spans[0].second >= halfL - 0.5f) {
+                ladder("rim:$key:$tag", cross, gap, -halfL, halfL)
+            } else spans.forEachIndexed { k, (a1, a2) -> ladder("rim:$key:$tag$k", cross, gap, a1, a2) }
+        }
+        // A notch's side running with the joists, inside the bay: blocking between it and the joist next to it.
+        cuts.forEachIndexed { k, n ->
+            for ((side, line) in listOf(-1 to n.top, 1 to n.bottom)) {
+                if (line <= -layout.width / 2f + 0.5f || line >= layout.width / 2f - 0.5f) continue
+                // The house is on the far side of the notch's edge from the notch.
+                val next = if (side < 0) layout.joists.filter { it < line - inch * 1.5f }.maxOrNull() else layout.joists.filter { it > line + inch * 1.5f }.minOrNull()
+                next ?: continue
+                val gap = abs(next - line)
+                if (gap < inch) continue
+                ladder("rim:$key:n$k$side", (line + next) / 2f, gap, n.left, n.right)
+            }
         }
         return out
     }

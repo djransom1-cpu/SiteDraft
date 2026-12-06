@@ -1,12 +1,12 @@
 {
   "note": "Written by functions-mcp/test/sitedraft-mcp.test.js; ConnectorCheckTest checks it with the app's code.",
   "layerOf": {
-    "6cc98dd9-4544-4976-b367-71f6546791ca": "foundation",
-    "384df5b8-c395-48ca-8dca-37dfb6e03d87": "foundation",
-    "42ce4008-6e6d-43c3-be7c-511de3ba4fbd": "foundation",
-    "64de600c-8e98-4700-bcae-ddf823cd0442": "foundation",
-    "fcdac907-f161-4ac3-8f80-1ff96178c529": "floor2-cabinets",
-    "35de0ebf-41ae-4bc4-9a83-d450c7f0ce79": "custom-308b430b"
+    "27f2c25a-f374-4227-863b-dc0ef746398e": "foundation",
+    "b76566ae-61a0-4cd8-8df1-d1e419f86fba": "foundation",
+    "e07d4b0b-8048-4281-8cad-2d873dcfc70a": "foundation",
+    "8e6bb0e4-e2d6-44ce-b232-8cd87c6dcf2c": "foundation",
+    "2975c223-4035-40cb-b78d-ec4e948203c5": "floor2-cabinets",
+    "32fef021-ae49-4192-a114-ce1bca900648": "custom-020fec31"
   },
   "activeLayer": "floor1-plan",
   "hidden": [

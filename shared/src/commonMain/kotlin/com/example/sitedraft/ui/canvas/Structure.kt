@@ -43,6 +43,11 @@ object Structure {
     const val BRICK_LEDGE = "Brick Ledge"
     /** The brick veneer on the floor plan, outside the framing, over the ledge. */
     const val BRICK_VENEER = "Brick Veneer"
+    /**
+     * A beam pocket in the foundation wall where a beam bears (Dan, Dec 5), made by the foundation: [INNER] which way the
+     * basement is along the beam, [DIRECTION] 0 for a beam running across the page, 1 up and down.
+     */
+    const val BEAM_POCKET = "Beam Pocket"
     val foundationLibrary = listOf(FOOTING, PAD, PIER, SLAB, ANCHOR_BOLT)
 
     const val JOIST_BAY = "Joist Bay"
@@ -105,6 +110,12 @@ object Structure {
      */
     const val JOIN = "ftgJoin"
     const val INNER = "ftgIn"
+    /**
+     * On a footing (Dan, Dec 5): its ends at an inside corner of the house (a jog), 1 the start, 2 the end, added. There
+     * the footing round the corner meets this one on its outside, so the outside edge stops short and the drain lines turn
+     * the other way.
+     */
+    const val OUT_CUT = "ftgOutCut"
     const val JOIN_OWN = 1
     /**
      * On a footing (Nov 23): which end steps down to a basement footing with a lead wall (Dan: from
@@ -113,7 +124,7 @@ object Structure {
     const val STEP = "ftgStep"
     const val JOIN_BUTT = 2
 
-    val keys = setOf(THICK, SPACING, JOIST, DIRECTION, BEAMS, BLOCKS, BEARING, DRAIN, JOIN, INNER, STEP)
+    val keys = setOf(THICK, SPACING, JOIST, DIRECTION, BEAMS, BLOCKS, BEARING, DRAIN, JOIN, INNER, STEP, OUT_CUT)
 
     /** Joist sizes: label and depth in inches. */
     val joistSizes = listOf("2x8" to 7.25f, "2x10" to 9.25f, "2x12" to 11.25f, "TJI 9 1/2" to 9.5f, "TJI 11 7/8" to 11.875f, "TJI 14" to 14f)
@@ -143,6 +154,19 @@ object Structure {
     }
 
     fun prop(s: DrawingElement.Symbol, key: String): Float = s.properties[key] ?: defaults(s.symbolName)[key] ?: 0f
+
+    /** On a joist bay (Dan, Dec 5): how many notches it has (a jog), each as inches from its centre, x1 y1 x2 y2. */
+    const val NOTCHES = "notches"
+    fun notchProps(rects: List<Rect>, inch: Float): Map<String, Float> =
+        if (rects.isEmpty()) emptyMap() else mapOf(NOTCHES to rects.size.toFloat()) + rects.withIndex().flatMap { (k, r) ->
+            listOf("n${k}x1" to r.left / inch, "n${k}y1" to r.top / inch, "n${k}x2" to r.right / inch, "n${k}y2" to r.bottom / inch)
+        }.toMap()
+    /** A joist bay's notches in its own frame, px. */
+    fun notchRects(s: DrawingElement.Symbol, inch: Float): List<Rect> = (0 until (s.properties[NOTCHES] ?: 0f).toInt()).mapNotNull { k ->
+        val p = s.properties
+        val x1 = p["n${k}x1"] ?: return@mapNotNull null
+        Rect(x1 * inch, (p["n${k}y1"] ?: 0f) * inch, (p["n${k}x2"] ?: 0f) * inch, (p["n${k}y2"] ?: 0f) * inch)
+    }
     fun code(s: DrawingElement.Symbol, key: String): Int = prop(s, key).roundToInt()
 
     /** " ON (4) PIPE 3 STD LALLY COLUMNS @ 11'-7\" O.C." for the beam's note; blank when the posts aren't sized. */
@@ -241,6 +265,16 @@ object Structure {
             if (s.symbolName == BRICK_LEDGE && long > inch * 40f) label("BRICK LEDGE", Offset.Zero, Shower.Ink.ACCENT, (minOf(w, h) * 0.6f).coerceAtLeast(inch * 2f))
             return out
         }
+        if (s.symbolName == BEAM_POCKET) {
+            rect(box, Shower.Ink.LINE)
+            seg(box.topLeft, box.bottomRight, Shower.Ink.THIN)
+            seg(box.topRight, box.bottomLeft, Shower.Ink.THIN)
+            // The note off the pocket, out in the basement along the beam.
+            val toRoom = if (prop(s, INNER) < 0f) -1f else 1f
+            val at = if (prop(s, DIRECTION) < 0.5f) Offset(toRoom * (hw + labelSize * 4f), 0f) else Offset(0f, toRoom * (hh + labelSize * 1.5f))
+            out.add(Shower.Part.Label("BEAM POCKET", at, labelSize * 0.8f, Shower.Ink.ACCENT))
+            return out
+        }
         when (s.symbolName) {
             FOOTING -> {
                 // Hidden line: the footing is below the wall it carries. Pieces that meet at the corners
@@ -253,12 +287,18 @@ object Structure {
                 val half = if (alongX) hh else hw
                 val width = 2f * half
                 val inSide = if (prop(s, INNER) < 0f) -1f else 1f
+                // An end at an inside corner (Dan, Dec 5): the footing round the corner is on this one's outside.
+                val cut = prop(s, OUT_CUT).toInt()
+                val cutStart = (cut and 1) != 0
+                val cutEnd = (cut and 2) != 0
                 fun p(a: Float, c: Float) = if (alongX) Offset(a, c) else Offset(c, a)
                 if (join == 0) rect(box, Shower.Ink.DASHED) else {
                     val a1 = -len / 2f; val a2 = len / 2f
-                    seg(p(a1, -inSide * half), p(a2, -inSide * half), Shower.Ink.DASHED)                     // outside edge
-                    val i1 = if (jStart == JOIN_OWN) a1 + width else a1
-                    val i2 = if (jEnd == JOIN_OWN) a2 - width else a2
+                    val o1 = if (jStart == JOIN_OWN && cutStart) a1 + width else a1
+                    val o2 = if (jEnd == JOIN_OWN && cutEnd) a2 - width else a2
+                    if (o2 > o1) seg(p(o1, -inSide * half), p(o2, -inSide * half), Shower.Ink.DASHED)          // outside edge
+                    val i1 = if (jStart == JOIN_OWN && !cutStart) a1 + width else a1
+                    val i2 = if (jEnd == JOIN_OWN && !cutEnd) a2 - width else a2
                     if (i2 > i1) seg(p(i1, inSide * half), p(i2, inSide * half), Shower.Ink.DASHED)            // inside edge
                     if (jStart != JOIN_BUTT) seg(p(a1, -half), p(a1, half), Shower.Ink.DASHED)
                     if (jEnd != JOIN_BUTT) seg(p(a2, -half), p(a2, half), Shower.Ink.DASHED)
@@ -280,14 +320,15 @@ object Structure {
                 if (drain > 0) {
                     val off = (if (drain == 1) 0.75f else 3f) * inch
                     // At a corner the lines meet: outside lines run on round it, inside ones stop at the other's.
-                    fun ext(j: Int, outside: Boolean) = when (j) {
-                        JOIN_OWN -> if (outside) off else -(width + off)
-                        JOIN_BUTT -> if (outside) width + off else -off
+                    // At an inside corner they wrap the other way round (Dan, Dec 5).
+                    fun ext(j: Int, outside: Boolean, inCorner: Boolean) = when (j) {
+                        JOIN_OWN -> if (outside != inCorner) off else -(width + off)
+                        JOIN_BUTT -> if (inCorner) (if (outside) off else width + off) else (if (outside) width + off else -off)
                         else -> 0f
                     }
                     for (side in listOf(-1f, 1f)) {
-                        val s1 = -len / 2f - (if (join == 0) 0f else ext(jStart, side == -inSide))
-                        val s2 = len / 2f + (if (join == 0) 0f else ext(jEnd, side == -inSide))
+                        val s1 = -len / 2f - (if (join == 0) 0f else ext(jStart, side == -inSide, cutStart))
+                        val s2 = len / 2f + (if (join == 0) 0f else ext(jEnd, side == -inSide, cutEnd))
                         if (s2 > s1) seg(p(s1, side * (half + off)), p(s2, side * (half + off)), Shower.Ink.FAINT_DASHED)
                     }
                     val n = (len / (CROSS_PIPE_IN * inch)).toInt()
@@ -448,9 +489,29 @@ object Structure {
             seg(p(face, c1), p(face, c2), ink)
             seg(p(face + dir * t, c1), p(face + dir * t, c2), ink)
         }
+        // Notches (Dan, Dec 5: a jog): the framing stops at them, a rim round them. In along/cross terms too.
+        val notches = notchRects(s, inch)
+        data class Span(val a1: Float, val a2: Float, val c1: Float, val c2: Float)
+        val nSpans = notches.map { r -> if (l.alongX) Span(r.left, r.right, r.top, r.bottom) else Span(r.top, r.bottom, r.left, r.right) }
         // Rim / end joists all round, with their inside face.
-        out.add(Shower.Part.Poly(listOf(Offset(-hw, -hh), Offset(hw, -hh), Offset(hw, hh), Offset(-hw, hh)), true, Shower.Ink.LINE))
-        if (hw > t && hh > t) out.add(Shower.Part.Poly(listOf(Offset(-hw + t, -hh + t), Offset(hw - t, -hh + t), Offset(hw - t, hh - t), Offset(-hw + t, hh - t)), true, Shower.Ink.THIN))
+        if (notches.isEmpty()) {
+            out.add(Shower.Part.Poly(listOf(Offset(-hw, -hh), Offset(hw, -hh), Offset(hw, hh), Offset(-hw, hh)), true, Shower.Ink.LINE))
+            if (hw > t && hh > t) out.add(Shower.Part.Poly(listOf(Offset(-hw + t, -hh + t), Offset(hw - t, -hh + t), Offset(hw - t, hh - t), Offset(-hw + t, hh - t)), true, Shower.Ink.THIN))
+        } else for (e in DerivedLayers.rectRegionEdges(Rect(-hw, -hh, hw, hh), notches)) {
+            val r = DerivedLayers.bandPiece(e, -t, 0f)
+            out.add(Shower.Part.Poly(listOf(r.topLeft, r.topRight, r.bottomRight, r.bottomLeft), true, Shower.Ink.THIN))
+            val a = if (e.horizontal) Offset(e.from, e.at) else Offset(e.at, e.from)
+            val b = if (e.horizontal) Offset(e.to, e.at) else Offset(e.at, e.to)
+            seg(a, b, Shower.Ink.LINE)
+        }
+        /** [x1]..[x2] along, at cross line [c], less the notches there (with their rim's thickness round them). */
+        fun alongOpen(c: Float, x1: Float, x2: Float, pad: Float): List<Pair<Float, Float>> {
+            var spans = listOf(x1 to x2)
+            for (n in nSpans.filter { c > it.c1 - pad && c < it.c2 + pad }) spans = spans.flatMap { (x, y) ->
+                listOf(x to minOf(y, n.a1 - t), maxOf(x, n.a2 + t) to y).filter { it.second - it.first > 0.5f }
+            }
+            return spans
+        }
         val inA1 = -halfL + t
         val inA2 = halfL - t
         // Openings in along/cross terms.
@@ -472,15 +533,23 @@ object Structure {
         // header's face (tail joists); one that lands on a trimmer is left out (the trimmer is there).
         for (c in l.joists) {
             if (inTrimmers(c)) continue
-            val blocking = cuts.filter { c > it.c1 && c < it.c2 }.sortedBy { it.a1 }
-            var from = inA1
-            for (cut in blocking) {
-                val hd = headerPlies(cut) * t
-                val stop = cut.a1 - hd
-                if (stop > from) member(c - t / 2f, 1f, from, stop, Shower.Ink.THIN)
-                from = maxOf(from, cut.a2 + hd)
+            // A joist on a notch's side, under the rim there, is left out along the notch; past it, it carries on.
+            if (nSpans.any { abs(c - it.c1) < t || abs(c - it.c2) < t }) {
+                for ((a1, a2) in alongOpen(c, inA1, inA2, t)) member(c - t / 2f, 1f, a1, a2, Shower.Ink.THIN)
+                continue
             }
-            if (from < inA2) member(c - t / 2f, 1f, from, inA2, Shower.Ink.THIN)
+            for ((s1, s2) in alongOpen(c, inA1, inA2, 0f)) {
+                val blocking = cuts.filter { c > it.c1 && c < it.c2 }.sortedBy { it.a1 }
+                var from = s1
+                for (cut in blocking) {
+                    if (cut.a2 < s1 || cut.a1 > s2) continue
+                    val hd = headerPlies(cut) * t
+                    val stop = cut.a1 - hd
+                    if (stop > from) member(c - t / 2f, 1f, from, stop, Shower.Ink.THIN)
+                    from = maxOf(from, cut.a2 + hd)
+                }
+                if (from < s2) member(c - t / 2f, 1f, from, s2, Shower.Ink.THIN)
+            }
         }
         for (cut in cuts) {
             // Trimmers: full length, two plies on each side of the opening.
@@ -501,8 +570,15 @@ object Structure {
         // Beams across the joists, named with their steel shape when sized (StructuralDesign).
         val beamName = SteelEngine.AISC_DATABASE.getOrNull((s.properties[BEAM_SECTION] ?: -1f).toInt())?.name
         for (b in l.beams) {
-            seg(p(b - inch * 2.25f, -halfW), p(b - inch * 2.25f, halfW), Shower.Ink.DASHED)
-            seg(p(b + inch * 2.25f, -halfW), p(b + inch * 2.25f, halfW), Shower.Ink.DASHED)
+            // Across the bay, less any notch it would cross (Dan, Dec 5).
+            var bs = listOf(-halfW to halfW)
+            for (n in nSpans.filter { b > it.a1 && b < it.a2 }) bs = bs.flatMap { (x, y) ->
+                listOf(x to minOf(y, n.c1), maxOf(x, n.c2) to y).filter { it.second - it.first > 0.5f }
+            }
+            for ((c1, c2) in bs) {
+                seg(p(b - inch * 2.25f, c1), p(b - inch * 2.25f, c2), Shower.Ink.DASHED)
+                seg(p(b + inch * 2.25f, c1), p(b + inch * 2.25f, c2), Shower.Ink.DASHED)
+            }
             if (beamName != null) out.add(Shower.Part.Label("$beamName BEAM" + postNote(s), p(b + labelSize * 1.2f, -halfW * 0.6f), labelSize, Shower.Ink.ACCENT))
         }
         // Size and spacing, with an arrow along the span (one per span).
